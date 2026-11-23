@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#F7F3EC">
+  <title>로그인 | 문보장 상품상세 작업실</title>
+  <link href="https://fonts.googleapis.com/css2?family=Nanum+Myeongjo:wght@400;700;800&family=Noto+Sans+KR:wght@300;400;500;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/studio.css">
+</head>
+<body class="login-body">
+  <main class="login-card">
+    <div class="login-mark">
+      <b>文寶藏</b>
+      <span>문보장</span>
+    </div>
+    <h1>상품상세 작업실</h1>
+    <p class="login-lead">아이디와 비밀번호를 입력해 주세요.</p>
+    <form id="login" autocomplete="on">
+      <label class="field">
+        <span>아이디</span>
+        <input name="id" autocomplete="username" required maxlength="40">
+      </label>
+      <label class="field">
+        <span>비밀번호</span>
+        <input name="password" type="password" autocomplete="current-password" required maxlength="200">
+      </label>
+      <p class="login-error" id="login-error" role="alert"></p>
+      <button type="submit" class="primary" id="login-submit">들어가기</button>
+    </form>
+  </main>
+  <script>
+    const form = document.getElementById('login');
+    const error = document.getElementById('login-error');
+    const submit = document.getElementById('login-submit');
+    form.addEventListener('submit', async event => {
+      event.preventDefault();
+      error.textContent = '';
+      submit.disabled = true;
+      const data = new FormData(form);
+      try {
+        const response = await fetch('/api/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            id: String(data.get('id') || ''),
+            password: String(data.get('password') || '')
+          })
+        });
+        const body = await response.json().catch(() => ({}));
+        if (!response.ok) {
+          error.textContent = body.error || '로그인하지 못했습니다.';
+          return;
+        }
+        location.href = '/';
+      } catch {
+        error.textContent = '서버에 연결하지 못했습니다.';
+      } finally {
+        submit.disabled = false;
+      }
+    });
+  </script>
+</body>
+</html>

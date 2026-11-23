@@ -1,0 +1,54 @@
+.mb-detail{width:860px;max-width:100%;margin:0 auto;background:#F7F3EC;color:#3E3128;font-family:'Noto Sans KR',sans-serif;font-size:16px;line-height:1.85;word-break:keep-all;overflow:hidden}
+.mb-detail *{box-sizing:border-box}
+.mb-detail img{display:block;max-width:100%}
+.mb-serif{font-family:'Nanum Myeongjo',serif}
+.mb-hero{padding:90px 70px 0;text-align:center;position:relative}
+.mb-mark{display:flex;justify-content:center;align-items:flex-start;gap:8px;margin-bottom:34px}
+.mb-mark b{font-family:'Nanum Myeongjo',serif;font-size:22px;font-weight:400;letter-spacing:4px;color:#3E3128}
+.mb-mark i{font-style:normal;font-family:'Nanum Myeongjo',serif;font-size:10px;writing-mode:vertical-rl;letter-spacing:2px;color:#6B5D52}
+.mb-eyebrow{display:inline-flex;align-items:center;gap:8px;font-size:14px;color:#6B5D52;letter-spacing:.5px;margin-bottom:18px}
+.mb-headline{font-family:'Nanum Myeongjo',serif;font-size:42px;line-height:1.45;font-weight:800;margin:0 0 22px;color:#3E3128;white-space:pre-line}
+.mb-sub{font-size:17px;color:#6B5D52;margin:0 auto 54px;max-width:600px;white-space:pre-line}
+.mb-heroimg{margin:0 -70px;background:#EFE8DC}
+.mb-heroimg img{width:100%;height:auto}
+.mb-name{padding:46px 70px 10px;text-align:center}
+.mb-name .mb-brandname{font-size:13px;letter-spacing:3px;color:#9A8C7E;text-transform:uppercase}
+.mb-name h2{font-family:'Nanum Myeongjo',serif;font-size:28px;font-weight:700;margin:6px 0 0}
+.mb-divider{display:flex;justify-content:center;gap:10px;padding:46px 0}
+.mb-friend{margin:0 70px;background:#fff;border:1px solid #DDD3C4;border-radius:200px;padding:30px 50px;display:flex;align-items:center;gap:26px}
+.mb-friend .mb-fshape{flex:0 0 auto;width:64px;height:64px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:#F7F3EC}
+.mb-friend .mb-ftitle{font-family:'Nanum Myeongjo',serif;font-size:20px;font-weight:700;margin:0 0 4px}
+.mb-friend p{margin:0;font-size:15px;color:#6B5D52;line-height:1.75}
+.mb-sec{padding:100px 70px 0}
+.mb-sec-title{text-align:center;margin-bottom:44px}
+.mb-sec-title .mb-en{display:block;font-family:'Nanum Myeongjo',serif;font-size:13px;letter-spacing:4px;color:#9A8C7E;margin-bottom:10px}
+.mb-sec-title h3{font-family:'Nanum Myeongjo',serif;font-size:30px;font-weight:700;margin:0;line-height:1.5}
+.mb-sec-title h3 em{font-style:normal}
+.mb-story{background:#3A3532;color:#EFE8DC;border-radius:400px 400px 0 0;padding:110px 90px 90px;margin:100px 30px 0;text-align:center;position:relative}
+.mb-story .mb-en{color:#B9AC9C}
+.mb-story h3{color:#fff}
+.mb-story .mb-body{font-size:16.5px;line-height:2.05;white-space:pre-line;text-align:center}
+.mb-story .mb-src{margin-top:26px;font-size:13.5px;color:#B9AC9C}
+.mb-points{display:flex;flex-direction:column;gap:80px}
+.mb-point{display:block}
+.mb-point .mb-pimg{border-radius:4px;overflow:hidden;margin-bottom:30px;background:#EFE8DC}
+.mb-point .mb-pimg img{width:100%}
+.mb-point .mb-pnum{display:flex;align-items:center;gap:10px;font-family:'Nanum Myeongjo',serif;font-size:15px;font-weight:700;letter-spacing:2px;margin-bottom:10px}
+.mb-point h4{font-family:'Nanum Myeongjo',serif;font-size:25px;font-weight:700;margin:0 0 12px;line-height:1.5}
+.mb-point p{margin:0;color:#6B5D52;font-size:16px;white-space:pre-line}
+.mb-howto{list-style:none;margin:0;padding:0;border-top:1px solid #3E3128}
+.mb-howto li{display:flex;gap:22px;padding:24px 6px;border-bottom:1px solid #DDD3C4;font-size:16px}
+.mb-howto li b{font-family:'Nanum Myeongjo',serif;font-size:20px;font-weight:700;min-width:34px}
+.mb-forwhom{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+.mb-forwhom div{background:#fff;border:1px solid #DDD3C4;border-radius:120px 120px 6px 6px;padding:44px 22px 30px;text-align:center;font-size:15px;line-height:1.75}
+.mb-forwhom div svg{display:block;margin:0 auto 16px}
+.mb-gallery{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.mb-gallery img{width:100%;aspect-ratio:1/1;object-fit:cover;border-radius:4px}
+.mb-spec{width:100%;border-collapse:collapse;border-top:2px solid #3E3128;font-size:15px}
+.mb-spec th,.mb-spec td{padding:16px 14px;border-bottom:1px solid #DDD3C4;text-align:left;vertical-align:top}
+.mb-spec th{width:170px;color:#6B5D52;font-weight:500;background:#EFE8DC}
+.mb-close{margin-top:110px;padding:100px 70px 110px;text-align:center;background:#EFE8DC;position:relative}
+.mb-close .mb-cl{font-family:'Nanum Myeongjo',serif;font-size:24px;line-height:1.8;font-weight:700;white-space:pre-line;margin:0 0 30px}
+.mb-close .mb-tag{font-size:14px;color:#6B5D52;line-height:1.9}
+.mb-close .mb-big{font-family:'Nanum Myeongjo',serif;font-size:58px;letter-spacing:12px;margin-top:40px;color:#3E3128}
+.mb-close .mb-shapes{display:flex;justify-content:center;gap:10px;margin-top:16px}

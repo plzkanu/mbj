@@ -1,0 +1,22 @@
+{
+  "name": "moonbojang-detail-kit",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "문보장 상품상세 생성 키트와 배포용 웹 작업실",
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "build": "node --check web/server.mjs && node --check web/history.mjs",
+    "start": "node web/server.mjs",
+    "render": "node .cursor/skills/moonbojang-detail/scripts/render.mjs",
+    "png": "node .cursor/skills/moonbojang-detail/scripts/export-png.mjs"
+  },
+  "devDependencies": {
+    "puppeteer": "^23.0.0"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "^2.119.2"
+  }
+}

@@ -1,0 +1,16 @@
+run = "npm start"
+entrypoint = "package.json"
+hidden = [".config", "node_modules", "output"]
+modules = ["nodejs-22"]
+
+[env]
+PUPPETEER_SKIP_DOWNLOAD = "true"
+
+[deployment]
+build = ["npm", "run", "build"]
+run = ["npm", "run", "start"]
+deploymentTarget = "cloudrun"
+
+[[ports]]
+localPort = 8787
+externalPort = 80
