@@ -61,22 +61,24 @@ SUPABASE_SSL_VERIFY=0
 
 ## 2단계: GitHub에 푸시
 
-Cursor 터미널에서:
+저장소: https://github.com/plzkanu/mbj.git  
+브랜치: `master`
+
+Cursor 터미널에서 `D:\dev\mbj` 폴더를 연 뒤:
 
 ```bash
 git add .
-git commit -m "작업실 배포 준비"
+git commit -m "작업실 수정"
 git push origin master
 ```
 
-- 기본 브랜치가 `main`이면 `git push origin main`
 - `.env.local`은 커밋하지 않습니다. `.gitignore`에 들어 있습니다.
 
 ---
 
 ## 3단계: Replit에서 동기화 (매번 배포 전)
 
-Replit 왼쪽 **Tools** → **Shell**에서 아래를 실행합니다. 브랜치가 `main`이면 `master`를 `main`으로 바꿉니다.
+Replit 왼쪽 **Tools** → **Shell**에서 아래를 실행합니다. 이 저장소의 브랜치는 `master`입니다.
 
 ```bash
 git fetch origin master && git reset --hard origin/master && npm install && npm run build

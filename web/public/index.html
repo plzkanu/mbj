@@ -8,7 +8,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Nanum+Myeongjo:wght@400;700;800&family=Noto+Sans+KR:wght@300;400;500;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/studio.css">
 </head>
-<body>
+<body class="history-body">
   <header class="top">
     <div class="top-brand">
       <b>文寶藏</b>
@@ -16,180 +16,49 @@
     </div>
     <div class="top-title">
       <strong>상품상세 작업실</strong>
-      <small>소개와 사진으로 860px 상세페이지를 만듭니다</small>
+      <small>상품 페이지에 적힌 정보를 가져와 저장합니다</small>
     </div>
     <div class="top-marks" id="top-marks" aria-hidden="true"></div>
-    <p class="top-health" id="health">서버 확인 중</p>
-    <a class="nav-link" href="/history">내 작업</a>
+    <a class="nav-link" href="/history">내 작업 찾기</a>
+    <a class="nav-link" href="/account">계정</a>
     <button type="button" class="ghost" id="logout">로그아웃</button>
   </header>
 
   <main>
-    <section class="editor" aria-label="상품 입력">
-      <form id="studio" autocomplete="off">
-        <div class="block">
-          <p class="kicker">HISTORY</p>
-          <h2>작성 이력</h2>
-          <p class="hint" id="history-note">저장한 작업은 내 작업에서 상품명으로 찾아 다시 열 수 있습니다.</p>
-          <div class="actions">
-            <button type="button" class="primary" id="save-history">이 작성 저장</button>
-            <button type="button" class="ghost" id="new-history">새 작성</button>
-            <a class="nav-link" href="/history">내 작업 찾기</a>
-          </div>
-        </div>
-
-        <div class="block">
-          <p class="kicker">PRODUCT</p>
-          <h2>상품</h2>
-          <label class="field">
-            <span>상품명</span>
-            <input id="name" name="name" required placeholder="문보장 삼나무 연필 6자루 세트">
-          </label>
-          <div class="split">
-            <label class="field">
-              <span>브랜드</span>
-              <input id="brand" name="brand" placeholder="MOONBOJANG">
-            </label>
-            <label class="field">
-              <span>가격</span>
-              <input id="price" name="price" placeholder="12,000원">
-            </label>
-          </div>
-
-          <fieldset>
-            <legend>문방사우 친구</legend>
-            <div class="choices friend-choices">
-              <label><input type="radio" name="friend" value="auto" checked> 자동</label>
-              <label><input type="radio" name="friend" value="squirrel"> 연필 · 다람쥐</label>
-              <label><input type="radio" name="friend" value="deer"> 지우개 · 사슴</label>
-              <label><input type="radio" name="friend" value="turtle"> 펜 · 거북이</label>
-              <label><input type="radio" name="friend" value="swallow"> 종이 · 제비</label>
-            </div>
-            <p class="hint" id="friend-note">상품명과 소개를 보고 친구를 고릅니다.</p>
-          </fieldset>
-
-          <div class="split">
-            <label class="field">
-              <span>문체</span>
-              <select id="tone" name="tone">
-                <option value="emotion">감성</option>
-                <option value="plain">담백</option>
-                <option value="info">정보</option>
-              </select>
-            </label>
-            <label class="field">
-              <span>분량</span>
-              <select id="length" name="length">
-                <option value="short">짧게</option>
-                <option value="medium" selected>보통</option>
-                <option value="long">길게</option>
-              </select>
-            </label>
-          </div>
-        </div>
-
-        <div class="block">
-          <p class="kicker">STORY</p>
-          <h2>소개</h2>
-          <label class="field">
-            <span>상품 소개</span>
-            <textarea id="intro" name="intro" rows="6" placeholder="특징, 소재, 사용감처럼 확인된 내용만 적어 주세요. 여기 없는 사양은 페이지에 넣지 않습니다."></textarea>
-          </label>
-          <label class="field">
-            <span>추가 요청</span>
-            <input id="extra" name="extra" placeholder="예: 필사하는 분께 권하는 느낌으로">
-          </label>
-        </div>
-
-        <div class="block">
-          <p class="kicker">SPEC</p>
-          <h2>상품 정보</h2>
-          <p class="hint">표에 들어가는 값입니다. 비어 있는 줄은 빠집니다.</p>
-          <div id="specs" class="specs"></div>
-          <button type="button" class="text-btn" id="add-spec">항목 추가</button>
-        </div>
-
-        <div class="block">
-          <p class="kicker">IMAGES</p>
-          <h2>사진</h2>
-          <p class="hint">파일 이름 순서대로 대표, 포인트, 갤러리에 들어갑니다. JPG, PNG, WEBP, GIF.</p>
-          <label class="upload">
-            <input id="images-input" type="file" accept="image/jpeg,image/png,image/webp,image/gif" multiple>
-            <span>사진 고르기</span>
-          </label>
-          <ol id="image-list" class="image-list"></ol>
-          <button type="button" class="text-btn" id="sort-images">파일 이름순으로 다시 정렬</button>
-        </div>
-
-        <div class="actions">
-          <button type="button" class="ghost" id="load-example">예시 불러오기</button>
-          <button type="button" class="primary" id="draft-copy">카피 초안 만들기</button>
-        </div>
-
-        <div class="block">
-          <p class="kicker">COPY</p>
-          <h2>카피</h2>
-          <p class="hint">초안을 고친 뒤 미리보기에 반영합니다. 사실과 다른 문장은 지워 주세요.</p>
-          <label class="field"><span>작은 문구</span><input id="eyebrow" placeholder="연필의 벗, 다람쥐가 고른 보물"></label>
-          <label class="field"><span>헤드라인</span><textarea id="headline" rows="2" placeholder="사각거리는 소리로&#10;하루를 적는 일"></textarea></label>
-          <label class="field"><span>서브카피</span><textarea id="subcopy" rows="3"></textarea></label>
-          <label class="field"><span>친구 문장</span><textarea id="friend-line" rows="2"></textarea></label>
-          <div class="split">
-            <label class="field"><span>이야기 제목</span><input id="story-title"></label>
-            <label class="field"><span>출처 표기</span><input id="story-source"></label>
-          </div>
-          <label class="field"><span>숨은 이야기</span><textarea id="story" rows="7"></textarea></label>
-
-          <h3>보물 포인트</h3>
-          <div id="points" class="points"></div>
-
-          <h3>이렇게 써 보세요</h3>
-          <div id="howto" class="stack"></div>
-
-          <h3>이런 분께</h3>
-          <div id="forwhom" class="stack"></div>
-
-          <label class="field"><span>마무리</span><textarea id="closing" rows="2"></textarea></label>
-        </div>
-
-        <p class="fine">페이지는 이 브라우저에서 조립됩니다. 작성 이력은 로그인한 계정으로 데이터베이스에 남고, PNG를 만들 때만 HTML을 잠시 받아 이미지로 바꿉니다.</p>
-      </form>
-    </section>
-
-    <section class="preview" aria-label="미리보기">
-      <div class="preview-bar">
-        <div>
-          <p class="kicker">PREVIEW</p>
-          <h2>상세페이지</h2>
-        </div>
-        <div class="preview-switch" role="tablist" aria-label="상세 보기">
-          <button type="button" class="is-on" id="view-page" aria-pressed="true">페이지</button>
-          <button type="button" id="view-text" aria-pressed="false">문구</button>
-        </div>
-        <div class="preview-actions">
-          <button type="button" class="ghost" id="refresh-preview">미리보기 반영</button>
-          <button type="button" class="ghost" id="download-text">텍스트 받기</button>
-          <button type="button" class="ghost" id="download-html">HTML</button>
-          <button type="button" class="ghost" id="download-snippet">삽입 코드</button>
-          <button type="button" class="ghost" id="download-json">copy.json</button>
-          <button type="button" class="primary" id="download-png">PNG</button>
-        </div>
-        <details class="png-options">
-          <summary>PNG 옵션</summary>
-          <label><input type="checkbox" id="scale2"> 2배 해상도</label>
-          <label><input type="checkbox" id="split"> 세로 3000px씩 나누기</label>
-        </details>
-        <p class="status" id="status" role="status">상품명과 소개를 적고 카피 초안을 만들면 이곳에 860px 상세페이지가 나타납니다.</p>
+    <p class="kicker">SOURCE</p>
+    <h2>상품 찾아오기</h2>
+    <p class="hint">상품 코드와 페이지 주소를 한 줄씩 넣고 가져오기를 누릅니다. 제품명(옵션명), 사이즈, 재질, 상품소개, 주요특징, 사용방법, 이미지를 페이지에 적힌 대로만 가져와 내 작업에 저장합니다. 페이지에 없는 항목은 비워 둡니다. 제품명은 페이지에 적힌 그대로 두고, 상품소개와 주요특징, 사용방법은 문보장 말투의 한글로 다듬어 저장합니다. 이미지는 8장까지 저장합니다. 첫 장인 대표사진은 상품코드, 나머지는 상품코드_1, 상품코드_2로 이름을 붙입니다.</p>
+    <p class="hint" id="page-note" role="status"></p>
+    <section class="bulk" aria-labelledby="bulk-title">
+      <h3 id="bulk-title">일괄 업로드</h3>
+      <p class="hint">양식에 상품코드와 페이지 주소를 한 줄씩 적어 올리면 차례로 가져와 내 작업에 저장합니다. 한 번에 100행까지 올릴 수 있습니다.</p>
+      <div class="bulk-actions">
+        <a class="nav-link" href="/api/bulk/template.xlsx" download>양식 받기</a>
+        <input type="file" id="bulk-file" accept=".xlsx,.csv" aria-label="일괄 업로드 양식 파일">
+        <button type="button" class="primary" id="bulk-start">올리기</button>
+        <button type="button" class="ghost" id="bulk-stop" hidden>중지</button>
       </div>
-      <div class="preview-stage" id="preview-stage">
-        <div class="preview-empty" id="preview-empty">
-          <b>文寶藏</b>
-          <p>아직 페이지가 없습니다.</p>
-        </div>
-        <iframe id="preview" title="상세페이지 미리보기" hidden></iframe>
-        <pre id="preview-text" class="preview-text" hidden></pre>
-      </div>
+      <details class="bulk-paste">
+        <summary>파일이 올라가지 않으면 엑셀에서 복사해 붙여 넣기</summary>
+        <textarea id="bulk-text" rows="5" aria-label="엑셀에서 복사한 상품코드와 페이지 주소" placeholder="엑셀에서 상품코드와 페이지 주소 두 칸을 함께 복사해 붙여 넣은 뒤 올리기를 누릅니다."></textarea>
+      </details>
+      <p class="hint" id="bulk-note" role="status"></p>
     </section>
+    <div class="bulk-progress" id="bulk-progress" hidden>
+      <span>일괄 업로드</span>
+      <progress id="bulk-bar" max="100" value="0" aria-label="일괄 업로드 진행률"></progress>
+      <strong id="bulk-percent">0%</strong>
+      <span id="bulk-count"></span>
+    </div>
+    <div class="view-tabs" id="view-tabs" role="tablist" aria-label="가져온 내용 보기 방식">
+      <button type="button" role="tab" data-view="card">카드</button>
+      <button type="button" role="tab" data-view="table">표</button>
+    </div>
+    <form id="source-form" autocomplete="off">
+      <div id="source-rows" class="source-list"></div>
+      <button type="button" class="text-btn" id="add-source">코드와 주소 한 줄 추가</button>
+    </form>
+    <div id="source-sheet" class="sheet-wrap" hidden></div>
   </main>
   <script type="module" src="/studio.js"></script>
 </body>

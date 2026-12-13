@@ -54,7 +54,7 @@ export function formatSupabaseError(error) {
   return message || 'Supabase 요청을 처리하지 못했습니다.';
 }
 
-function client() {
+export function client() {
   if (!isSupabaseConfigured()) {
     throw Object.assign(new Error(getSupabaseConfigError()), { status: 503 });
   }
@@ -123,32 +123,226 @@ function searchTerm(value) {
   return String(value || '').trim().slice(0, 40).replace(/[%_,.*()]/g, '');
 }
 
-export async function listDrafts(userId, rawQuery = '') {
-  const supabase = client();
+function draftQuery(supabase, userId, rawQuery) {
   const term = searchTerm(rawQuery);
   let query = supabase
     .from('mb_detail_drafts')
     .select('id, title, updated_at, input, copy')
     .eq('user_id', userId)
-    .order('updated_at', { ascending: false })
-    .limit(50);
+    .order('updated_at', { ascending: false });
   if (term) {
     query = query.or([
       `title.ilike.%${term}%`,
-      `input->>brand.ilike.%${term}%`,
-      `copy->>headline.ilike.%${term}%`,
+      `input->>code.ilike.%${term}%`,
+      `input->>name.ilike.%${term}%`,
+      `input->>size.ilike.%${term}%`,
+      `input->>material.ilike.%${term}%`,
+      `input->>intro.ilike.%${term}%`,
+      `input->>features.ilike.%${term}%`,
+      `input->>usage.ilike.%${term}%`,
       `copy->>name.ilike.%${term}%`
     ].join(','));
   }
-  const { data, error } = await query;
-  if (error) fail(error);
-  return (data || []).map(row => ({
+  return query;
+}
+
+function draftItem(row) {
+  const input = row.input || {};
+  return {
     id: row.id,
-    title: row.title || row.input?.name || row.copy?.name || '이름 없는 상품',
-    brand: row.input?.brand || row.copy?.brand || '',
-    headline: String(row.copy?.headline || '').replace(/\s+/g, ' ').trim(),
+    title: row.title || input.name || input.code || row.copy?.name || '이름 없는 상품',
+    code: input.code || '',
+    name: input.name || '',
+    size: input.size || '',
+    material: input.material || '',
+    intro: input.intro || '',
+    features: input.features || '',
+    usage: input.usage || '',
+    url: Array.isArray(input.sources) ? (input.sources.find(source => source?.url)?.url || '') : '',
+    imageNames: Array.isArray(input.imageNames) ? input.imageNames.filter(name => typeof name === 'string') : [],
     updated_at: row.updated_at
-  }));
+  };
+}
+
+export async function listDrafts(userId, rawQuery = '') {
+  const { data, error } = await draftQuery(client(), userId, rawQuery).limit(50);
+  if (error) fail(error);
+  return (data || []).map(draftItem);
+}
+
+const SHEET_PAGE = 500;
+const SHEET_MAX = 5000;
+// 사진 원본을 그대로 넣기 때문에 한 파일에 담는 사진 용량을 묶어 둡니다.
+const SHEET_IMAGE_BYTES = 200 * 1024 * 1024;
+const SHEET_IMAGE_EXT = { 'image/jpeg': 'jpeg', 'image/png': 'png', 'image/gif': 'gif' };
+// 추가사진 열은 사용방법 뒤에, 찾은 작업 가운데 사진이 가장 많은 것에 맞춰 붙입니다.
+const SHEET_HEAD = [
+  ['상품코드', 'code', 18],
+  ['대표사진', 'photo0', 15],
+  ['제품명', 'name', 30],
+  ['사이즈', 'size', 22],
+  ['재질', 'material', 26],
+  ['상품소개', 'intro', 60],
+  ['주요특징', 'features', 40],
+  ['사용방법', 'usage', 40]
+];
+const SHEET_TAIL = [
+  ['페이지 주소', 'url', 40],
+  ['저장 일시', 'saved', 18]
+];
+const PHOTO_CELL = { width: 110, height: 112 };
+const PHOTO_BOX = 96;
+const EMU_PER_PIXEL = 9525;
+
+function seoulTime(iso) {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return '';
+  return new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Seoul', dateStyle: 'short', timeStyle: 'short' }).format(date);
+}
+
+// 칸 안에서 사진 비율이 찌그러지지 않도록 원본 크기를 읽습니다.
+function imageSize(buffer, mime) {
+  if (mime === 'image/png' && buffer.length > 24) return { width: buffer.readUInt32BE(16), height: buffer.readUInt32BE(20) };
+  if (mime === 'image/gif' && buffer.length > 10) return { width: buffer.readUInt16LE(6), height: buffer.readUInt16LE(8) };
+  if (mime === 'image/jpeg') {
+    let at = 2;
+    while (at + 9 < buffer.length && buffer[at] === 0xff) {
+      const marker = buffer[at + 1];
+      if (marker >= 0xc0 && marker <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(marker)) {
+        return { width: buffer.readUInt16BE(at + 7), height: buffer.readUInt16BE(at + 5) };
+      }
+      at += 2 + buffer.readUInt16BE(at + 2);
+    }
+  }
+  return null;
+}
+
+// 보관 경로의 파일 이름은 "저장시각-순번-이름"이라, 앞부분으로 같은 저장분을 가려냅니다.
+function saveStamp(storagePath) {
+  return String(storagePath).split('/').pop().split('-')[0];
+}
+
+// 작업마다 보관된 사진을 대표사진부터 순서대로 찾습니다. 다시 저장한 작업은 마지막 저장분만 씁니다.
+async function storedPhotoRows(supabase, userId) {
+  const byDraft = new Map();
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await supabase
+      .from('mb_detail_images')
+      .select('draft_id, storage_path, mime_type, sort_order')
+      .eq('user_id', userId)
+      .order('storage_path', { ascending: true })
+      .range(from, from + 999);
+    if (error) fail(error);
+    for (const row of data || []) {
+      if (!byDraft.has(row.draft_id)) byDraft.set(row.draft_id, []);
+      byDraft.get(row.draft_id).push(row);
+    }
+    if (!data || data.length < 1000) break;
+  }
+  for (const [draftId, rows] of byDraft) {
+    const latest = rows.map(row => saveStamp(row.storage_path)).sort().pop();
+    byDraft.set(
+      draftId,
+      rows
+        .filter(row => saveStamp(row.storage_path) === latest)
+        .sort((a, b) => a.sort_order - b.sort_order)
+        .slice(0, MAX_IMAGES)
+    );
+  }
+  return byDraft;
+}
+
+async function inBatches(list, size, work) {
+  for (let from = 0; from < list.length; from += size) {
+    await Promise.all(list.slice(from, from + size).map(work));
+  }
+}
+
+// 찾은 작업 전체를 엑셀 파일로 만들고, 대표사진과 추가사진을 사진 그대로 칸에 넣습니다.
+export async function exportDraftsXlsx(userId, rawQuery = '') {
+  const supabase = client();
+  const items = [];
+  for (let from = 0; from < SHEET_MAX; from += SHEET_PAGE) {
+    const { data, error } = await draftQuery(supabase, userId, rawQuery).range(from, from + SHEET_PAGE - 1);
+    if (error) fail(error);
+    items.push(...(data || []).map(draftItem));
+    if (!data || data.length < SHEET_PAGE) break;
+  }
+  if (!items.length) return { file: null, count: 0, photos: 0, missed: 0 };
+
+  // 용량이 모자랄 때 대표사진이 먼저 들어가도록 대표사진을 모두 받은 뒤 추가사진을 받습니다.
+  const stored = await storedPhotoRows(supabase, userId);
+  const jobs = [];
+  let missed = 0;
+  for (const item of items) {
+    const rows = stored.get(item.id) || [];
+    missed += Math.max(0, item.imageNames.length - rows.length);
+    rows.forEach((row, slot) => jobs.push({ item, row, slot }));
+  }
+  jobs.sort((a, b) => Math.min(a.slot, 1) - Math.min(b.slot, 1));
+
+  const photos = new Map();
+  let budget = SHEET_IMAGE_BYTES;
+  await inBatches(jobs, 6, async ({ item, row, slot }) => {
+    const extension = SHEET_IMAGE_EXT[row.mime_type];
+    if (!extension || budget <= 0) {
+      missed += 1;
+      return;
+    }
+    const downloaded = await supabase.storage.from(BUCKET).download(row.storage_path);
+    if (downloaded.error) {
+      missed += 1;
+      return;
+    }
+    const buffer = Buffer.from(await downloaded.data.arrayBuffer());
+    if (buffer.length > budget) {
+      missed += 1;
+      return;
+    }
+    budget -= buffer.length;
+    photos.set(`${item.id}:${slot}`, { buffer, extension, size: imageSize(buffer, row.mime_type) });
+  });
+
+  let extraCount = 0;
+  for (const key of photos.keys()) extraCount = Math.max(extraCount, Number(key.split(':')[1]));
+  const columns = [
+    ...SHEET_HEAD,
+    ...Array.from({ length: extraCount }, (_, at) => [`추가사진 ${at + 1}`, `photo${at + 1}`, 15]),
+    ...SHEET_TAIL
+  ];
+
+  const { default: ExcelJS } = await import('exceljs');
+  const book = new ExcelJS.Workbook();
+  const sheet = book.addWorksheet('상품', { views: [{ state: 'frozen', ySplit: 1 }] });
+  sheet.columns = columns.map(([header, key, width]) => ({ header, key, width }));
+  sheet.getRow(1).font = { bold: true };
+  sheet.getRow(1).alignment = { vertical: 'middle' };
+
+  items.forEach((item, index) => {
+    const row = sheet.addRow({ ...item, saved: seoulTime(item.updated_at) });
+    row.alignment = { vertical: 'top', wrapText: true };
+    for (let slot = 0; slot <= extraCount; slot += 1) {
+      const photo = photos.get(`${item.id}:${slot}`);
+      if (!photo) continue;
+      row.height = PHOTO_CELL.height * 0.75;
+      const ratio = photo.size && photo.size.width && photo.size.height ? photo.size.width / photo.size.height : 1;
+      const width = Math.max(8, Math.round(ratio >= 1 ? PHOTO_BOX : PHOTO_BOX * ratio));
+      const height = Math.max(8, Math.round(ratio >= 1 ? PHOTO_BOX / ratio : PHOTO_BOX));
+      sheet.addImage(book.addImage({ buffer: photo.buffer, extension: photo.extension }), {
+        tl: {
+          nativeCol: columns.findIndex(([, key]) => key === `photo${slot}`),
+          nativeColOff: Math.round((PHOTO_CELL.width - width) / 2) * EMU_PER_PIXEL,
+          nativeRow: index + 1,
+          nativeRowOff: Math.round((PHOTO_CELL.height - height) / 2) * EMU_PER_PIXEL
+        },
+        ext: { width, height },
+        editAs: 'oneCell'
+      });
+    }
+  });
+
+  const file = Buffer.from(await book.xlsx.writeBuffer());
+  return { file, count: items.length, photos: photos.size, missed };
 }
 
 export async function getDraft(userId, id) {
@@ -181,12 +375,35 @@ export async function getDraft(userId, id) {
   return { ...data, images };
 }
 
+// 보관된 사진 한 장을 돌려줍니다. order는 대표사진이 0입니다.
+export async function getDraftImage(userId, draftId, order) {
+  const supabase = client();
+  const { data, error } = await supabase
+    .from('mb_detail_images')
+    .select('file_name, storage_path, mime_type')
+    .eq('draft_id', draftId)
+    .eq('user_id', userId)
+    .eq('sort_order', order)
+    .order('storage_path', { ascending: false })
+    .limit(1);
+  if (error) fail(error);
+  const row = data?.[0];
+  if (!row) throw Object.assign(new Error('사진을 찾지 못했습니다.'), { status: 404 });
+  const downloaded = await supabase.storage.from(BUCKET).download(row.storage_path);
+  if (downloaded.error) fail(downloaded.error);
+  return {
+    name: row.file_name,
+    mime: ALLOWED_MIME.has(row.mime_type) ? row.mime_type : 'application/octet-stream',
+    buffer: Buffer.from(await downloaded.data.arrayBuffer())
+  };
+}
+
 export async function saveDraft(userId, body) {
   const supabase = client();
   const input = body?.input && typeof body.input === 'object' ? body.input : {};
   const copy = body?.copy && typeof body.copy === 'object' ? body.copy : {};
-  const title = String(input.name || copy.name || '').trim();
-  if (!title) throw Object.assign(new Error('상품명을 입력한 뒤 저장해 주세요.'), { status: 400 });
+  const title = String(input.name || input.code || copy.name || '').trim();
+  if (!title) throw Object.assign(new Error('상품명이나 상품 코드를 입력한 뒤 저장해 주세요.'), { status: 400 });
 
   const images = Array.isArray(body?.images) ? body.images.slice(0, MAX_IMAGES) : [];
   const parsed = images.map((image, index) => {

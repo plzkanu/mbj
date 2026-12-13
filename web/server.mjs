@@ -6,15 +6,38 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { launchBrowser } from '../lib/browser.mjs';
+import { fetchProductPage } from '../lib/fetch-product.mjs';
+import { applyHouseStyle, isStyleConfigured } from '../lib/house-style.mjs';
+import { fieldsToKorean } from '../lib/translate.mjs';
+import { BULK_MAX_BYTES, BULK_MAX_ROWS, bulkTemplate, readBulkFile, readBulkText } from './bulk.mjs';
 import { loadEnv } from './env.mjs';
-import { deleteDraft, getDraft, getSupabaseConfigError, isSupabaseConfigured, listDrafts, saveDraft } from './history.mjs';
+import {
+  deleteDraft,
+  exportDraftsXlsx,
+  getDraft,
+  getDraftImage,
+  getSupabaseConfigError,
+  isSupabaseConfigured,
+  listDrafts,
+  saveDraft
+} from './history.mjs';
+import {
+  accountInfo,
+  changeOwnPassword,
+  createAccount,
+  deleteAccount,
+  isAdmin,
+  listAccounts,
+  resetPassword,
+  verifyLogin
+} from './accounts.mjs';
 import {
   clearFailures,
   clientIp,
   cookieValue,
   createSession,
-  credentialsMatch,
   destroySession,
+  destroySessionsFor,
   noteFailure,
   readSession,
   sessionCookie,
@@ -188,9 +211,25 @@ function currentUser(req) {
   return readSession(cookieValue(req, 'mb_session'));
 }
 
+async function jsonBody(req) {
+  const raw = await readBody(req);
+  try {
+    const body = JSON.parse(raw.toString('utf8') || '{}');
+    return body && typeof body === 'object' ? body : {};
+  } catch {
+    throw Object.assign(new Error('JSON 형식이 아닙니다.'), { status: 400 });
+  }
+}
+
+async function requireAdmin(req) {
+  const user = currentUser(req);
+  if (!(await isAdmin(user.id))) throw Object.assign(new Error('관리자만 쓸 수 있습니다.'), { status: 403 });
+  return user;
+}
+
 function requireUser(req, res, url) {
   if (currentUser(req)) return true;
-  if (req.method === 'GET' && (url === '/' || url === '/index.html' || url === '/history')) {
+  if (req.method === 'GET' && (url === '/' || url === '/index.html' || url === '/history' || url === '/account')) {
     res.writeHead(302, { Location: '/login', 'Cache-Control': 'no-store' });
     res.end();
     return false;
@@ -221,14 +260,15 @@ const server = http.createServer(async (req, res) => {
       let body;
       try { body = JSON.parse(raw.toString('utf8') || '{}'); }
       catch { sendJson(res, 400, { error: 'JSON 형식이 아닙니다.' }); return; }
-      if (!credentialsMatch(body.id, body.password)) {
+      const account = await verifyLogin(body.id, body.password);
+      if (!account) {
         noteFailure(ip);
         sendJson(res, 401, { error: '아이디 또는 비밀번호가 맞지 않습니다.' });
         return;
       }
       clearFailures(ip);
-      const token = createSession(String(body.id));
-      sendJson(res, 200, { ok: true, id: String(body.id) }, { 'Set-Cookie': sessionCookie(token) });
+      const token = createSession(account.id);
+      sendJson(res, 200, { ok: true, id: account.id }, { 'Set-Cookie': sessionCookie(token) });
       return;
     }
     if (req.method === 'POST' && url === '/api/logout') {
@@ -262,6 +302,77 @@ const server = http.createServer(async (req, res) => {
       serveFile(res, path.join(PUBLIC_DIR, 'history.js'));
       return;
     }
+    if (req.method === 'GET' && url === '/sheet-view.js') {
+      serveFile(res, path.join(PUBLIC_DIR, 'sheet-view.js'));
+      return;
+    }
+    if (req.method === 'GET' && url === '/account') {
+      serveFile(res, path.join(PUBLIC_DIR, 'account.html'));
+      return;
+    }
+    if (req.method === 'GET' && url === '/account.js') {
+      serveFile(res, path.join(PUBLIC_DIR, 'account.js'));
+      return;
+    }
+    if (req.method === 'GET' && url === '/api/me') {
+      const token = cookieValue(req, 'mb_session');
+      const info = await accountInfo(currentUser(req).id);
+      // 계정이 지워졌으면 로그인을 끊습니다.
+      if (!info) {
+        destroySession(token);
+        sendJson(res, 401, { error: '로그인이 필요합니다.' }, { 'Set-Cookie': sessionCookie('') });
+        return;
+      }
+      sendJson(res, 200, { account: info });
+      return;
+    }
+    if (req.method === 'POST' && url === '/api/me/password') {
+      const ip = clientIp(req);
+      if (tooManyAttempts(ip)) {
+        sendJson(res, 429, { error: '시도가 너무 많습니다. 잠시 뒤 다시 해 주세요.' });
+        return;
+      }
+      const user = currentUser(req);
+      const body = await jsonBody(req);
+      try {
+        await changeOwnPassword(user.id, body.current, body.next);
+      } catch (error) {
+        if (error?.status === 403) noteFailure(ip);
+        throw error;
+      }
+      // 다른 곳에서 로그인해 둔 화면은 끊고, 지금 화면만 남깁니다.
+      destroySessionsFor(user.id, cookieValue(req, 'mb_session'));
+      sendJson(res, 200, { ok: true });
+      return;
+    }
+    if (req.method === 'GET' && url === '/api/accounts') {
+      await requireAdmin(req);
+      sendJson(res, 200, { items: await listAccounts() });
+      return;
+    }
+    if (req.method === 'POST' && url === '/api/accounts') {
+      await requireAdmin(req);
+      sendJson(res, 200, { account: await createAccount(await jsonBody(req)) });
+      return;
+    }
+    const accountPassword = url.match(/^\/api\/accounts\/([a-z0-9_-]{1,40})\/password$/);
+    if (req.method === 'POST' && accountPassword) {
+      const admin = await requireAdmin(req);
+      const body = await jsonBody(req);
+      const id = await resetPassword(accountPassword[1], body.password);
+      // 관리자가 자기 비밀번호를 여기서 바꾸면 지금 화면은 남깁니다.
+      destroySessionsFor(id, id === admin.id ? cookieValue(req, 'mb_session') : '');
+      sendJson(res, 200, { ok: true });
+      return;
+    }
+    const accountId = url.match(/^\/api\/accounts\/([a-z0-9_-]{1,40})$/);
+    if (req.method === 'DELETE' && accountId) {
+      const admin = await requireAdmin(req);
+      const id = await deleteAccount(accountId[1], admin.id);
+      destroySessionsFor(id);
+      sendJson(res, 200, { ok: true });
+      return;
+    }
     if (req.method === 'GET' && url === '/assets/detail.css') {
       serveFile(res, CSS_FILE);
       return;
@@ -280,6 +391,7 @@ const server = http.createServer(async (req, res) => {
         ok: true,
         png: await pngAvailable(),
         history: isSupabaseConfigured(),
+        style: isStyleConfigured(),
         historyError: getSupabaseConfigError()
       });
       return;
@@ -291,9 +403,65 @@ const server = http.createServer(async (req, res) => {
       sendJson(res, 200, { items: await listDrafts(user.id, query) });
       return;
     }
+    if (req.method === 'GET' && url === '/api/history.xlsx') {
+      const user = currentUser(req);
+      const query = new URL(req.url, 'http://local').searchParams.get('q') || '';
+      const { file, count, photos, missed } = await exportDraftsXlsx(user.id, query);
+      if (!file) {
+        sendJson(res, 200, { count: 0 });
+        return;
+      }
+      const day = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Seoul' }).format(new Date()).replace(/-/g, '');
+      send(res, 200, file, {
+        'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        'Content-Disposition': `attachment; filename="moonbojang-products-${day}.xlsx"`,
+        'Content-Length': String(file.length),
+        'Cache-Control': 'no-store',
+        'X-Row-Count': String(count),
+        'X-Photo-Count': String(photos),
+        'X-Photo-Missed': String(missed)
+      });
+      return;
+    }
     if (req.method === 'GET' && historyId) {
       const user = currentUser(req);
       sendJson(res, 200, { item: await getDraft(user.id, historyId[1]) });
+      return;
+    }
+    const historyImage = url.match(/^\/api\/history\/([0-9a-f-]{36})\/images\/(\d{1,2})$/i);
+    if (req.method === 'GET' && historyImage) {
+      const user = currentUser(req);
+      const image = await getDraftImage(user.id, historyImage[1], Number(historyImage[2]));
+      // 다시 저장하면 주소 뒤의 v 값이 바뀌므로 브라우저가 오래 기억해도 됩니다.
+      send(res, 200, image.buffer, {
+        'Content-Type': image.mime,
+        'Content-Length': String(image.buffer.length),
+        'Content-Disposition': `inline; filename*=UTF-8''${encodeURIComponent(image.name)}`,
+        'Cache-Control': 'private, max-age=86400',
+        'X-Content-Type-Options': 'nosniff'
+      });
+      return;
+    }
+    if (req.method === 'GET' && url === '/api/bulk/template.xlsx') {
+      const file = await bulkTemplate();
+      send(res, 200, file, {
+        'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        'Content-Disposition': 'attachment; filename="moonbojang-bulk-template.xlsx"',
+        'Content-Length': String(file.length),
+        'Cache-Control': 'no-store'
+      });
+      return;
+    }
+    // 올린 양식 파일이나 붙여 넣은 글에서 상품코드와 주소를 읽어 돌려줍니다. 가져오기는 화면이 한 줄씩 요청합니다.
+    if (req.method === 'POST' && url === '/api/bulk/rows') {
+      const raw = await readBody(req);
+      if (raw.length > BULK_MAX_BYTES) {
+        sendJson(res, 413, { error: '내용이 너무 큽니다. 상품코드와 페이지 주소만 적어 올려 주세요.' });
+        return;
+      }
+      const pasted = String(req.headers['content-type'] || '').toLowerCase().startsWith('text/plain');
+      const rows = pasted ? readBulkText(raw.toString('utf8')) : await readBulkFile(raw);
+      sendJson(res, 200, { rows, limit: BULK_MAX_ROWS });
       return;
     }
     if (req.method === 'POST' && url === '/api/history') {
@@ -313,6 +481,77 @@ const server = http.createServer(async (req, res) => {
       const user = currentUser(req);
       await deleteDraft(user.id, historyId[1]);
       sendJson(res, 200, { ok: true });
+      return;
+    }
+    if (req.method === 'POST' && url === '/api/source') {
+      const raw = await readBody(req);
+      let body;
+      try { body = JSON.parse(raw.toString('utf8') || '{}'); }
+      catch { sendJson(res, 400, { error: 'JSON 형식이 아닙니다.' }); return; }
+      const pageUrl = String(body.url || '').trim();
+      if (!pageUrl || pageUrl.length > 2000) {
+        sendJson(res, 400, { error: '상품 페이지 주소를 입력해 주세요.' });
+        return;
+      }
+      const draftId = typeof body.draftId === 'string' && /^[0-9a-f-]{36}$/i.test(body.draftId) ? body.draftId : '';
+      const typedCode = String(body.code || '').trim().slice(0, 40);
+      const product = await fetchProductPage({
+        url: pageUrl,
+        typedCode,
+        openBrowser: async () => {
+          if (!(await pngAvailable())) return null;
+          return getBrowser();
+        }
+      });
+      // 제품명은 페이지에 적힌 그대로 둡니다. 글은 문보장 말투로 다듬고, 다듬지 않은 영어·일본어 항목은 한글로 옮긴 뒤에만 저장합니다.
+      const styled = await applyHouseStyle(product);
+      const translated = await fieldsToKorean(product, ['size', 'material', 'intro', 'features', 'usage']);
+      product.styled = styled.applied;
+      product.styleNotes = styled.notes;
+      product.translated = !styled.applied && translated.length > 0;
+
+      let saved = null;
+      let saveError = '';
+      if (!product.name && !product.code) {
+        saveError = '제품명과 상품 코드가 모두 없어 저장하지 않았습니다.';
+      } else {
+        const user = currentUser(req);
+        const draft = {
+          input: {
+            code: product.code,
+            name: product.name,
+            size: product.size,
+            material: product.material,
+            intro: product.intro,
+            features: product.features,
+            usage: product.usage,
+            sources: [{ code: typedCode, url: pageUrl }],
+            imageNames: product.images.map(image => image.name)
+          },
+          copy: {},
+          images: product.images
+        };
+        try {
+          try {
+            saved = await saveDraft(user.id, { ...draft, id: draftId || undefined });
+          } catch (error) {
+            // 이 줄로 저장했던 작업이 그사이 지워졌으면 새 작업으로 저장합니다.
+            if (!draftId || error?.status !== 404) throw error;
+            saved = await saveDraft(user.id, draft);
+          }
+        } catch (error) {
+          saveError = error?.message || '내 작업에 저장하지 못했습니다.';
+        }
+      }
+      // 일괄 업로드는 한 화면에 상품이 많이 쌓이므로 사진을 통째로 내려보내지 않고, 저장된 사진의 주소만 돌려줍니다.
+      if (body.lean === true) {
+        const version = saved ? Date.parse(saved.updated_at) || Date.now() : 0;
+        product.images = product.images.map((image, index) => ({
+          name: image.name,
+          src: saved ? `/api/history/${saved.id}/images/${index}?v=${version}` : ''
+        }));
+      }
+      sendJson(res, 200, { product, saved, saveError });
       return;
     }
     if (req.method === 'POST' && url === '/api/png') {

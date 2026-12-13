@@ -16,21 +16,28 @@
     </div>
     <div class="top-title">
       <strong>내 작업</strong>
-      <small>저장한 상품상세를 찾아 다시 엽니다</small>
+      <small>가져와 저장한 상품을 찾고 엑셀로 받습니다</small>
     </div>
     <a class="nav-link" href="/">작업실</a>
+    <a class="nav-link" href="/account">계정</a>
     <button type="button" class="ghost" id="logout">로그아웃</button>
   </header>
   <main>
     <p class="kicker">HISTORY</p>
     <h2>작성 찾기</h2>
-    <p class="hint" id="find-note">상품명, 브랜드, 헤드라인으로 찾습니다. 같은 계정의 작업만 보입니다.</p>
+    <p class="hint" id="find-note">상품코드, 제품명, 재질, 특징으로 찾습니다. 같은 계정의 작업만 보입니다.</p>
     <form id="find" class="find-bar" role="search">
-      <input id="find-query" type="search" maxlength="40" placeholder="상품명, 브랜드, 헤드라인" aria-label="찾을 내용">
+      <input id="find-query" type="search" maxlength="40" placeholder="상품코드, 제품명, 재질, 특징" aria-label="찾을 내용">
       <button type="submit" class="primary">찾기</button>
+      <button type="button" class="ghost" id="download-sheet">엑셀 받기</button>
     </form>
+    <div class="view-tabs" id="view-tabs" role="tablist" aria-label="찾은 작업 보기 방식">
+      <button type="button" role="tab" data-view="card">카드</button>
+      <button type="button" role="tab" data-view="table">표</button>
+    </div>
     <ul class="find-list" id="find-list"></ul>
+    <div id="find-sheet" class="sheet-wrap" hidden></div>
   </main>
-  <script src="/history.js"></script>
+  <script type="module" src="/history.js"></script>
 </body>
 </html>

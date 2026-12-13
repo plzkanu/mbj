@@ -17,6 +17,7 @@
     "puppeteer": "^23.0.0"
   },
   "dependencies": {
-    "@supabase/supabase-js": "^2.119.2"
+    "@supabase/supabase-js": "^2.119.2",
+    "exceljs": "^4.4.0"
   }
 }

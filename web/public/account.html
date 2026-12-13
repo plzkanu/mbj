@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#F7F3EC">
+  <title>계정 | 문보장 상품상세 작업실</title>
+  <link href="https://fonts.googleapis.com/css2?family=Nanum+Myeongjo:wght@400;700;800&family=Noto+Sans+KR:wght@300;400;500;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/studio.css">
+</head>
+<body class="history-body">
+  <header class="top">
+    <div class="top-brand">
+      <b>文寶藏</b>
+      <span>문보장</span>
+    </div>
+    <div class="top-title">
+      <strong>계정</strong>
+      <small>비밀번호를 바꾸고 계정을 관리합니다</small>
+    </div>
+    <a class="nav-link" href="/">작업실</a>
+    <a class="nav-link" href="/history">내 작업 찾기</a>
+    <button type="button" class="ghost" id="logout">로그아웃</button>
+  </header>
+  <main>
+    <p class="kicker">ACCOUNT</p>
+    <h2>내 비밀번호 바꾸기</h2>
+    <p class="hint" id="me-note" role="status">계정을 확인하고 있습니다.</p>
+    <form id="password-form" class="account-form" autocomplete="off">
+      <label class="field">
+        <span>지금 비밀번호</span>
+        <input name="current" type="password" autocomplete="current-password" required maxlength="200">
+      </label>
+      <label class="field">
+        <span>새 비밀번호 (8자 이상)</span>
+        <input name="next" type="password" autocomplete="new-password" required minlength="8" maxlength="200">
+      </label>
+      <label class="field">
+        <span>새 비밀번호 다시 입력</span>
+        <input name="again" type="password" autocomplete="new-password" required minlength="8" maxlength="200">
+      </label>
+      <p class="hint" id="password-note" role="status"></p>
+      <button type="submit" class="primary">비밀번호 바꾸기</button>
+    </form>
+
+    <section id="manage" class="account-manage" hidden>
+      <h2>계정 관리</h2>
+      <p class="hint" id="manage-note" role="status"></p>
+      <div id="account-sheet" class="sheet-wrap"></div>
+
+      <form id="reset-form" class="account-form" autocomplete="off" hidden>
+        <h3 id="reset-title"></h3>
+        <label class="field">
+          <span>새 비밀번호 (8자 이상)</span>
+          <input name="password" type="text" autocomplete="off" required minlength="8" maxlength="200">
+        </label>
+        <div class="actions">
+          <button type="submit" class="primary">이 비밀번호로 바꾸기</button>
+          <button type="button" class="ghost" id="reset-cancel">취소</button>
+        </div>
+      </form>
+
+      <h3>계정 추가</h3>
+      <form id="add-form" class="account-form" autocomplete="off">
+        <label class="field">
+          <span>아이디 (영문 소문자로 시작, 3~20자)</span>
+          <input name="id" autocomplete="off" required maxlength="20" pattern="[a-z][a-z0-9_\-]{2,19}">
+        </label>
+        <label class="field">
+          <span>이름 (선택)</span>
+          <input name="name" autocomplete="off" maxlength="40">
+        </label>
+        <label class="field">
+          <span>처음 비밀번호 (8자 이상)</span>
+          <input name="password" type="text" autocomplete="off" required minlength="8" maxlength="200">
+        </label>
+        <label class="field">
+          <span>권한</span>
+          <select name="role">
+            <option value="member">일반: 상품 가져오기와 내 작업만</option>
+            <option value="admin">관리자: 계정 관리까지</option>
+          </select>
+        </label>
+        <p class="hint" id="add-note" role="status"></p>
+        <button type="submit" class="primary">계정 추가</button>
+      </form>
+    </section>
+  </main>
+  <script type="module" src="/account.js"></script>
+</body>
+</html>
