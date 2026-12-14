@@ -69,6 +69,20 @@ async function allowWrite(handle, interactive) {
   }
 }
 
+// 이번 저장에만 쓰는 폴더입니다. 가져오기 때 기억해 둔 폴더는 바꾸지 않습니다.
+export async function pickFolderOnce() {
+  if (unsupported()) {
+    throw new Error('이 브라우저는 폴더 저장을 지원하지 않습니다. Chrome 또는 Edge에서 열어 주세요.');
+  }
+  const handle = await window.showDirectoryPicker({
+    mode: 'readwrite',
+    id: 'mb-export-images',
+    startIn: 'downloads'
+  });
+  if (!(await allowWrite(handle, true))) throw new Error('폴더에 파일을 쓸 권한이 없습니다. 폴더를 다시 골라 주세요.');
+  return handle;
+}
+
 export async function chooseImageFolder() {
   if (unsupported()) {
     throw new Error('이 브라우저는 폴더 저장을 지원하지 않습니다. Chrome 또는 Edge에서 열어 주세요.');
@@ -150,10 +164,11 @@ async function writeFile(dir, name, bytes) {
 }
 
 // groups: [{ code, images: [{ name, src, remote }] }]
-// 파일 이름은 상품코드.jpg, 상품코드_1.jpg 입니다. 고른 폴더에 바로 넣습니다.
-export async function saveImageGroups(groups) {
-  if (!folderHandle) await restoreImageFolder();
-  if (!folderHandle) throw new Error('사진 폴더를 먼저 골라 주세요.');
+// 파일 이름은 상품코드.jpg, 상품코드_1.jpg 입니다. 고른 폴더에 폴더를 만들지 않고 바로 넣습니다.
+export async function saveImageGroups(groups, directory) {
+  if (!directory && !folderHandle) await restoreImageFolder();
+  const target = directory || folderHandle;
+  if (!target) throw new Error('사진 폴더를 먼저 골라 주세요.');
   const ready = groups.filter(group => (group.images || []).some(image => image?.src || image?.remote));
   if (!ready.length) throw new Error('저장할 사진이 없습니다.');
 
@@ -170,31 +185,37 @@ export async function saveImageGroups(groups) {
     }
   }
   if (!jobs.some(job => job.bytes)) throw new Error(jobs.find(job => job.error)?.error || '저장할 사진이 없습니다.');
-  if (!(await allowWrite(folderHandle, false))) {
-    throw new Error('사진 폴더에 쓸 권한이 없습니다. 사진 폴더를 다시 골라 주세요.');
+  if (!(await allowWrite(target, false))) {
+    throw new Error('사진 폴더에 쓸 권한이 없습니다. 폴더를 다시 골라 주세요.');
   }
 
   let saved = 0;
   const errors = [];
-  for (const job of jobs) {
-    if (!job.bytes) {
-      errors.push(`${job.name}: ${job.error}`);
-      continue;
-    }
-    try {
-      await writeFile(folderHandle, job.name, job.bytes);
-      saved += 1;
-    } catch (error) {
+  let at = 0;
+  for (const group of ready) {
+    for (const image of group.images || []) {
+      if (!image?.src && !image?.remote) continue;
+      const job = jobs[at];
+      at += 1;
+      if (!job?.bytes) {
+        if (job) errors.push(`${job.name}: ${job.error}`);
+        continue;
+      }
       try {
-        await writeFile(folderHandle, job.name, job.bytes);
+        await writeFile(target, job.name, job.bytes);
         saved += 1;
-      } catch (again) {
-        errors.push(`${job.name}: ${again?.message || error?.message || '저장 실패'}`);
+      } catch (error) {
+        try {
+          await writeFile(target, job.name, job.bytes);
+          saved += 1;
+        } catch (again) {
+          errors.push(`${job.name}: ${again?.message || error?.message || '저장 실패'}`);
+        }
       }
     }
   }
   if (!saved) throw new Error(errors[0] || '사진을 폴더에 저장하지 못했습니다.');
-  return { saved, missed: errors.length, folder: folderHandle.name, detail: errors[0] || '' };
+  return { saved, missed: errors.length, folder: target.name, detail: errors[0] || '' };
 }
 
 export function folderSavedText({ saved, missed, folder, detail }) {

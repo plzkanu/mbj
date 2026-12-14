@@ -496,11 +496,6 @@ async function boot() {
   window.addEventListener('beforeunload', event => {
     if (bulkRun) event.preventDefault();
   });
-  $('logout').addEventListener('click', async () => {
-    await fetch('/api/logout', { method: 'POST' });
-    location.href = '/login';
-  });
-
   try {
     const health = await fetch('/api/health').then(res => res.json());
     if (health.historyError) $('page-note').textContent = `가져온 내용을 저장할 수 없습니다. ${health.historyError}`;

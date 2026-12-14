@@ -60,19 +60,21 @@ export function photoLink(image) {
 }
 
 // columns: { label, size, value(row) }. value는 글이나 화면 요소를 돌려줍니다.
-export function buildSheet(columns, rows) {
+export function buildSheet(columns, rows, rowClass) {
   const table = document.createElement('table');
   table.className = 'sheet';
   const head = table.createTHead().insertRow();
   for (const column of columns) {
     const cell = document.createElement('th');
     cell.scope = 'col';
-    cell.textContent = column.label;
+    if (column.header instanceof Node) cell.append(column.header);
+    else cell.textContent = column.label;
     head.append(cell);
   }
   const body = table.createTBody();
   for (const row of rows) {
     const line = body.insertRow();
+    if (rowClass) line.className = rowClass(row) || '';
     for (const column of columns) {
       const box = document.createElement('div');
       box.className = `sheet-cell is-${column.size || 'mid'}`;

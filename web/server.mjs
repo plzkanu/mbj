@@ -12,14 +12,22 @@ import { fieldsToKorean } from '../lib/translate.mjs';
 import { BULK_MAX_BYTES, BULK_MAX_ROWS, bulkTemplate, readBulkFile, readBulkText } from './bulk.mjs';
 import { loadEnv } from './env.mjs';
 import {
+  countDrafts,
   deleteDraft,
   exportDraftsXlsx,
+  moveDraftsToTrash,
+  restoreDrafts,
   getDraft,
   getDraftImage,
   getSupabaseConfigError,
   isSupabaseConfigured,
   listDrafts,
-  saveDraft
+  getAccountShare,
+  listColleagueNames,
+  saveDraft,
+  setAccountShare,
+  setDraftCompleted,
+  updateDraftFields
 } from './history.mjs';
 import {
   accountInfo,
@@ -294,6 +302,10 @@ const server = http.createServer(async (req, res) => {
       serveFile(res, path.join(PUBLIC_DIR, 'studio.js'));
       return;
     }
+    if (req.method === 'GET' && url === '/topbar.js') {
+      serveFile(res, path.join(PUBLIC_DIR, 'topbar.js'));
+      return;
+    }
     if (req.method === 'GET' && url === '/history') {
       serveFile(res, path.join(PUBLIC_DIR, 'history.html'));
       return;
@@ -350,7 +362,7 @@ const server = http.createServer(async (req, res) => {
       const user = currentUser(req);
       const body = await jsonBody(req);
       try {
-        await changeOwnPassword(user.id, body.current, body.next);
+        await changeOwnPassword(user.id, body.current, body.next, body.again);
       } catch (error) {
         if (error?.status === 403) noteFailure(ip);
         throw error;
@@ -358,6 +370,21 @@ const server = http.createServer(async (req, res) => {
       // 다른 곳에서 로그인해 둔 화면은 끊고, 지금 화면만 남깁니다.
       destroySessionsFor(user.id, cookieValue(req, 'mb_session'));
       sendJson(res, 200, { ok: true });
+      return;
+    }
+    if (req.method === 'GET' && url === '/api/me/share') {
+      const user = currentUser(req);
+      sendJson(res, 200, { viewers: await getAccountShare(user.id) });
+      return;
+    }
+    if (req.method === 'POST' && url === '/api/me/share') {
+      const user = currentUser(req);
+      const body = await jsonBody(req);
+      sendJson(res, 200, { viewers: await setAccountShare(user.id, body.ids) });
+      return;
+    }
+    if (req.method === 'GET' && url === '/api/colleagues') {
+      sendJson(res, 200, { items: await listColleagueNames() });
       return;
     }
     if (req.method === 'GET' && url === '/api/accounts') {
@@ -374,7 +401,7 @@ const server = http.createServer(async (req, res) => {
     if (req.method === 'POST' && accountPassword) {
       const admin = await requireAdmin(req);
       const body = await jsonBody(req);
-      const id = await resetPassword(accountPassword[1], body.password);
+      const id = await resetPassword(accountPassword[1], body.password, body.again);
       // 관리자가 자기 비밀번호를 여기서 바꾸면 지금 화면은 남깁니다.
       destroySessionsFor(id, id === admin.id ? cookieValue(req, 'mb_session') : '');
       sendJson(res, 200, { ok: true });
@@ -414,8 +441,19 @@ const server = http.createServer(async (req, res) => {
     const historyId = url.match(/^\/api\/history\/([0-9a-f-]{36})$/i);
     if (req.method === 'GET' && url === '/api/history') {
       const user = currentUser(req);
-      const query = new URL(req.url, 'http://local').searchParams.get('q') || '';
-      sendJson(res, 200, { items: await listDrafts(user.id, query) });
+      const params = new URL(req.url, 'http://local').searchParams;
+      const all = params.get('all') === '1';
+      const query = all ? '' : (params.get('q') || '');
+      const [items, counts] = await Promise.all([
+        listDrafts(user.id, query, {
+          limit: all ? 5000 : 50,
+          trash: params.get('trash') === '1',
+          completed: params.get('done') === '1',
+          open: params.get('open') === '1'
+        }),
+        countDrafts(user.id)
+      ]);
+      sendJson(res, 200, { items, counts });
       return;
     }
     if (req.method === 'GET' && url === '/api/history.xlsx') {
@@ -441,6 +479,19 @@ const server = http.createServer(async (req, res) => {
     if (req.method === 'GET' && historyId) {
       const user = currentUser(req);
       sendJson(res, 200, { item: await getDraft(user.id, historyId[1]) });
+      return;
+    }
+    if (req.method === 'PATCH' && historyId) {
+      const user = currentUser(req);
+      const body = await jsonBody(req);
+      sendJson(res, 200, { item: await updateDraftFields(user.id, historyId[1], body) });
+      return;
+    }
+    const historyDone = url.match(/^\/api\/history\/([0-9a-f-]{36})\/complete$/i);
+    if (req.method === 'POST' && historyDone) {
+      const user = currentUser(req);
+      const body = await jsonBody(req);
+      sendJson(res, 200, { item: await setDraftCompleted(user.id, historyDone[1], body.done === true) });
       return;
     }
     const historyImage = url.match(/^\/api\/history\/([0-9a-f-]{36})\/images\/(\d{1,2})$/i);
@@ -490,6 +541,15 @@ const server = http.createServer(async (req, res) => {
         return;
       }
       sendJson(res, 200, { item: await saveDraft(user.id, body) });
+      return;
+    }
+    if (req.method === 'POST' && (url === '/api/history/trash' || url === '/api/history/restore')) {
+      const user = currentUser(req);
+      const body = await jsonBody(req);
+      const count = url.endsWith('/trash')
+        ? await moveDraftsToTrash(user.id, body.ids)
+        : await restoreDrafts(user.id, body.ids);
+      sendJson(res, 200, { count });
       return;
     }
     if (req.method === 'DELETE' && historyId) {

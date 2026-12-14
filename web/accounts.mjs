@@ -35,6 +35,17 @@ function checkPassword(password) {
   if (!password.trim()) fail('비밀번호를 공백만으로 만들 수 없습니다.');
 }
 
+function samePassword(password, again) {
+  if (typeof password !== 'string' || typeof again !== 'string' || password !== again) {
+    fail('새 비밀번호 두 칸이 서로 다릅니다.');
+  }
+}
+
+async function confirmStored(id, password) {
+  const saved = await findAccount(id);
+  if (!passwordMatches(password, saved)) fail('비밀번호를 저장한 뒤 확인하지 못했습니다. 다시 시도해 주세요.', 500);
+}
+
 // 표가 있으면 true입니다. 표가 비어 있으면 처음 계정을 관리자로 넣습니다.
 async function tableReady() {
   if (!isSupabaseConfigured()) return false;
@@ -93,11 +104,12 @@ export async function isAdmin(id) {
   return account?.role === 'admin';
 }
 
-export async function changeOwnPassword(id, current, next) {
+export async function changeOwnPassword(id, current, next, again) {
   const supabase = await requireTable();
   const account = await findAccount(id);
   if (!account) fail('계정을 찾지 못했습니다. 다시 로그인해 주세요.', 401);
   if (!passwordMatches(current, account)) fail('지금 비밀번호가 맞지 않습니다.', 403);
+  samePassword(next, again);
   checkPassword(next);
   if (next === current) fail('새 비밀번호가 지금 비밀번호와 같습니다.');
   const { error } = await supabase
@@ -105,6 +117,7 @@ export async function changeOwnPassword(id, current, next) {
     .update({ ...hashPassword(next), updated_at: new Date().toISOString() })
     .eq('id', account.id);
   if (error) storeFail(error);
+  await confirmStored(account.id, next);
 }
 
 export async function listAccounts() {
@@ -130,16 +143,18 @@ export async function createAccount(body) {
   return { id, name, role };
 }
 
-export async function resetPassword(rawId, password) {
+export async function resetPassword(rawId, password, again) {
   const supabase = await requireTable();
   const account = await findAccount(rawId);
   if (!account) fail('계정을 찾지 못했습니다.', 404);
+  samePassword(password, again);
   checkPassword(password);
   const { error } = await supabase
     .from(TABLE)
     .update({ ...hashPassword(password), updated_at: new Date().toISOString() })
     .eq('id', account.id);
   if (error) storeFail(error);
+  await confirmStored(account.id, password);
   return account.id;
 }
 

@@ -19,15 +19,18 @@
       <small>상품 페이지에 적힌 정보를 가져와 저장합니다</small>
     </div>
     <div class="top-marks" id="top-marks" aria-hidden="true"></div>
-    <a class="nav-link" href="/history">내 작업 찾기</a>
-    <a class="nav-link" href="/account">계정</a>
-    <button type="button" class="ghost" id="logout">로그아웃</button>
+    <nav class="top-nav" aria-label="작업실 메뉴">
+      <a class="nav-link" href="/" aria-current="page">작업실</a>
+      <a class="nav-link" href="/history">내 작업 찾기</a>
+      <a class="nav-link" href="/account">계정</a>
+      <span class="top-user" id="top-user">계정 확인 중</span>
+      <button type="button" class="ghost" id="logout">로그아웃</button>
+    </nav>
   </header>
 
   <main>
     <p class="kicker">SOURCE</p>
     <h2>상품 찾아오기</h2>
-    <p class="hint">상품 코드와 페이지 주소를 한 줄씩 넣고 가져오기를 누릅니다. 제품명(옵션명), 사이즈, 재질, 상품소개, 주요특징, 사용방법, 이미지를 페이지에 적힌 대로만 가져와 내 작업에 저장합니다. 페이지에 없는 항목은 비워 둡니다. 제품명은 페이지에 적힌 그대로 두고, 상품소개와 주요특징, 사용방법은 문보장 말투의 한글로 다듬어 저장합니다. 이미지는 8장까지 저장합니다. 첫 장인 대표사진은 상품코드, 나머지는 상품코드_1, 상품코드_2로 이름을 붙입니다.</p>
     <div class="folder-bar">
       <p class="hint" id="folder-note" role="status">사진 폴더를 확인하고 있습니다.</p>
       <button type="button" class="ghost" id="choose-folder">사진 폴더 고르기</button>
@@ -64,6 +67,7 @@
     </form>
     <div id="source-sheet" class="sheet-wrap" hidden></div>
   </main>
+  <script type="module" src="/topbar.js"></script>
   <script type="module" src="/studio.js"></script>
 </body>
 </html>

@@ -120,33 +120,117 @@ async function removeImages(supabase, userId, draftId) {
 }
 
 function searchTerm(value) {
-  return String(value || '').trim().slice(0, 40).replace(/[%_,.*()]/g, '');
+  return String(value || '')
+    .trim()
+    .slice(0, 120)
+    .replace(/["\\*,()]/g, '')
+    .replace(/[%_]/g, match => `\\${match}`);
 }
 
-function draftQuery(supabase, userId, rawQuery) {
+const ACCOUNT_ID = /^[a-z][a-z0-9_-]{2,19}$/;
+
+const SHARE_KIND = 'account-share';
+
+function viewerIds(input) {
+  const raw = Array.isArray(input?.viewers) ? input.viewers : [];
+  return [...new Set(raw.map(id => String(id || '').trim().toLowerCase()).filter(id => ACCOUNT_ID.test(id)))];
+}
+
+async function ownersSharingWith(supabase, userId) {
+  const { data, error } = await supabase
+    .from('mb_detail_drafts')
+    .select('user_id, input')
+    .eq('input->>kind', SHARE_KIND);
+  if (error) fail(error);
+  return (data || [])
+    .filter(row => row.user_id !== userId && viewerIds(row.input).includes(userId))
+    .map(row => row.user_id);
+}
+
+function canRead(row, userId, owners) {
+  if (!row || row.input?.kind === SHARE_KIND) return false;
+  if (row.user_id === userId) return true;
+  if (row.input?.deletedAt) return false;
+  return owners.includes(row.user_id);
+}
+
+async function shareRows(supabase, userId) {
+  const { data, error } = await supabase
+    .from('mb_detail_drafts')
+    .select('id, input')
+    .eq('user_id', userId)
+    .eq('input->>kind', SHARE_KIND);
+  if (error) fail(error);
+  return data || [];
+}
+
+function draftSearch(supabase, rawQuery) {
   const term = searchTerm(rawQuery);
   let query = supabase
     .from('mb_detail_drafts')
-    .select('id, title, updated_at, input, copy')
-    .eq('user_id', userId)
+    .select('id, user_id, title, updated_at, input, copy')
     .order('updated_at', { ascending: false });
   if (term) {
+    const pattern = `"%${term}%"`;
     query = query.or([
-      `title.ilike.%${term}%`,
-      `input->>code.ilike.%${term}%`,
-      `input->>name.ilike.%${term}%`,
-      `input->>size.ilike.%${term}%`,
-      `input->>material.ilike.%${term}%`,
-      `input->>intro.ilike.%${term}%`,
-      `input->>features.ilike.%${term}%`,
-      `input->>usage.ilike.%${term}%`,
-      `copy->>name.ilike.%${term}%`
+      `title.ilike.${pattern}`,
+      `input->>code.ilike.${pattern}`,
+      `input->>name.ilike.${pattern}`,
+      `input->>size.ilike.${pattern}`,
+      `input->>material.ilike.${pattern}`,
+      `input->>intro.ilike.${pattern}`,
+      `input->>features.ilike.${pattern}`,
+      `input->>usage.ilike.${pattern}`,
+      `input->>sources.ilike.${pattern}`,
+      `copy->>name.ilike.${pattern}`
     ].join(','));
   }
   return query;
 }
 
-function draftItem(row) {
+function applyDone(query, { completed = false, open = false } = {}) {
+  if (completed) return query.not('input->>completedAt', 'is', null);
+  if (open) return query.filter('input->>completedAt', 'is', null);
+  return query;
+}
+
+function ownQuery(supabase, userId, rawQuery, { trash = false, completed = false, open = false } = {}) {
+  let query = draftSearch(supabase, rawQuery).eq('user_id', userId).filter('input->>kind', 'is', null);
+  query = trash
+    ? query.not('input->>deletedAt', 'is', null)
+    : query.filter('input->>deletedAt', 'is', null);
+  return applyDone(query, { completed, open });
+}
+
+function sharedQuery(supabase, ownerIds, rawQuery, { completed = false, open = false } = {}) {
+  const query = draftSearch(supabase, rawQuery)
+    .in('user_id', ownerIds)
+    .filter('input->>deletedAt', 'is', null)
+    .filter('input->>kind', 'is', null);
+  return applyDone(query, { completed, open });
+}
+
+async function collectRows(supabase, userId, rawQuery, { limit, trash, completed, open }) {
+  if (trash) {
+    const { data, error } = await ownQuery(supabase, userId, rawQuery, { trash: true }).limit(limit);
+    if (error) fail(error);
+    return data || [];
+  }
+  const owners = await ownersSharingWith(supabase, userId);
+  const done = { completed, open: open === true && completed !== true };
+  const own = ownQuery(supabase, userId, rawQuery, done).limit(limit);
+  const shared = owners.length
+    ? sharedQuery(supabase, owners, rawQuery, done).limit(limit)
+    : Promise.resolve({ data: [], error: null });
+  const [ownResult, sharedResult] = await Promise.all([own, shared]);
+  if (ownResult.error) fail(ownResult.error);
+  if (sharedResult.error) fail(sharedResult.error);
+  return [...(ownResult.data || []), ...(sharedResult.data || [])]
+    .sort((a, b) => String(b.updated_at).localeCompare(String(a.updated_at)))
+    .slice(0, limit);
+}
+
+function draftItem(row, viewerId) {
   const input = row.input || {};
   return {
     id: row.id,
@@ -161,6 +245,9 @@ function draftItem(row) {
     url: Array.isArray(input.sources) ? (input.sources.find(source => source?.url)?.url || '') : '',
     imageNames: Array.isArray(input.imageNames) ? input.imageNames.filter(name => typeof name === 'string') : [],
     imageSources: Array.isArray(input.imageSources) ? input.imageSources.filter(source => typeof source === 'string') : [],
+    owner: row.user_id || '',
+    mine: row.user_id === viewerId,
+    completed: Boolean(input.completedAt),
     updated_at: row.updated_at
   };
 }
@@ -180,16 +267,20 @@ function listImages(rows, updatedAt) {
     }));
 }
 
-export async function listDrafts(userId, rawQuery = '') {
+export async function listDrafts(userId, rawQuery = '', options = {}) {
   const supabase = client();
-  const { data, error } = await draftQuery(supabase, userId, rawQuery).limit(50);
-  if (error) fail(error);
-  const items = (data || []).map(draftItem);
+  const limit = Math.min(Math.max(Number(options.limit) || 50, 1), 5000);
+  const data = await collectRows(supabase, userId, rawQuery, {
+    limit,
+    trash: options.trash === true,
+    completed: options.completed === true && options.trash !== true,
+    open: options.open === true && options.trash !== true && options.completed !== true
+  });
+  const items = data.map(row => draftItem(row, userId));
   if (!items.length) return items;
   const images = await supabase
     .from('mb_detail_images')
     .select('draft_id, file_name, sort_order, storage_path')
-    .eq('user_id', userId)
     .in('draft_id', items.map(item => item.id));
   if (images.error) fail(images.error);
   const byDraft = new Map();
@@ -206,7 +297,88 @@ export async function listDrafts(userId, rawQuery = '') {
   return items;
 }
 
-const SHEET_PAGE = 500;
+async function countScoped(supabase, userIds, { trash = false, completed = false, open = false } = {}) {
+  if (!userIds.length) return 0;
+  let query = supabase
+    .from('mb_detail_drafts')
+    .select('id', { count: 'exact', head: true })
+    .in('user_id', userIds)
+    .filter('input->>kind', 'is', null);
+  query = trash
+    ? query.not('input->>deletedAt', 'is', null)
+    : query.filter('input->>deletedAt', 'is', null);
+  query = applyDone(query, { completed, open });
+  const result = await query;
+  if (result.error) fail(result.error);
+  return result.count || 0;
+}
+
+export async function countDrafts(userId) {
+  const supabase = client();
+  const owners = await ownersSharingWith(supabase, userId);
+  const [openOwn, openShared, doneOwn, doneShared, trash] = await Promise.all([
+    countScoped(supabase, [userId], { open: true }),
+    countScoped(supabase, owners, { open: true }),
+    countScoped(supabase, [userId], { completed: true }),
+    countScoped(supabase, owners, { completed: true }),
+    countScoped(supabase, [userId], { trash: true })
+  ]);
+  return { active: openOwn + openShared, completed: doneOwn + doneShared, trash };
+}
+
+export async function listColleagueNames() {
+  const supabase = client();
+  const { data, error } = await supabase.from('mb_detail_accounts').select('id, name').order('id', { ascending: true });
+  if (error) {
+    if (error.code === 'PGRST205' || error.code === '42P01') return [];
+    fail(error);
+  }
+  return (data || [])
+    .filter(row => ACCOUNT_ID.test(row.id))
+    .map(row => ({ id: row.id, name: String(row.name || '').trim() }));
+}
+
+export async function getAccountShare(userId) {
+  const rows = await shareRows(client(), userId);
+  return viewerIds(rows[0]?.input);
+}
+
+export async function setAccountShare(userId, rawIds) {
+  const supabase = client();
+  const wanted = [...new Set((Array.isArray(rawIds) ? rawIds : []).map(value => String(value || '').trim().toLowerCase()))];
+  if (wanted.length > 20) throw Object.assign(new Error('함께 볼 사람은 20명까지 고를 수 있습니다.'), { status: 400 });
+  if (wanted.some(value => !ACCOUNT_ID.test(value) || value === userId)) {
+    throw Object.assign(new Error('함께 볼 계정을 다시 골라 주세요.'), { status: 400 });
+  }
+  const known = new Set((await listColleagueNames()).map(account => account.id));
+  if (wanted.some(value => !known.has(value))) throw Object.assign(new Error('없는 계정입니다.'), { status: 400 });
+  const rows = await shareRows(supabase, userId);
+  const input = { kind: SHARE_KIND, viewers: wanted };
+  const now = new Date().toISOString();
+  if (rows[0]) {
+    const updated = await supabase
+      .from('mb_detail_drafts')
+      .update({ title: '계정 공유 설정', input, updated_at: now })
+      .eq('id', rows[0].id)
+      .eq('user_id', userId);
+    if (updated.error) fail(updated.error);
+    const extra = rows.slice(1).map(row => row.id);
+    if (extra.length) {
+      const removed = await supabase.from('mb_detail_drafts').delete().eq('user_id', userId).in('id', extra);
+      if (removed.error) fail(removed.error);
+    }
+  } else {
+    const inserted = await supabase.from('mb_detail_drafts').insert({
+      user_id: userId,
+      title: '계정 공유 설정',
+      input,
+      copy: {}
+    });
+    if (inserted.error) fail(inserted.error);
+  }
+  return wanted;
+}
+
 const SHEET_MAX = 5000;
 // 사진 원본을 그대로 넣기 때문에 한 파일에 담는 사진 용량을 묶어 둡니다.
 const SHEET_IMAGE_BYTES = 200 * 1024 * 1024;
@@ -275,6 +447,11 @@ async function storedPhotoRows(supabase, userId) {
     }
     if (!data || data.length < 1000) break;
   }
+  collapsePhotos(byDraft);
+  return byDraft;
+}
+
+function collapsePhotos(byDraft) {
   for (const [draftId, rows] of byDraft) {
     const latest = rows.map(row => saveStamp(row.storage_path)).sort().pop();
     byDraft.set(
@@ -285,6 +462,23 @@ async function storedPhotoRows(supabase, userId) {
         .slice(0, MAX_IMAGES)
     );
   }
+}
+
+async function photosForDrafts(supabase, draftIds) {
+  const byDraft = new Map();
+  for (let from = 0; from < draftIds.length; from += 200) {
+    const chunk = draftIds.slice(from, from + 200);
+    const { data, error } = await supabase
+      .from('mb_detail_images')
+      .select('draft_id, storage_path, mime_type, sort_order')
+      .in('draft_id', chunk);
+    if (error) fail(error);
+    for (const row of data || []) {
+      if (!byDraft.has(row.draft_id)) byDraft.set(row.draft_id, []);
+      byDraft.get(row.draft_id).push(row);
+    }
+  }
+  collapsePhotos(byDraft);
   return byDraft;
 }
 
@@ -297,17 +491,16 @@ async function inBatches(list, size, work) {
 // 찾은 작업 전체를 엑셀 파일로 만들고, 대표사진과 추가사진을 사진 그대로 칸에 넣습니다.
 export async function exportDraftsXlsx(userId, rawQuery = '') {
   const supabase = client();
-  const items = [];
-  for (let from = 0; from < SHEET_MAX; from += SHEET_PAGE) {
-    const { data, error } = await draftQuery(supabase, userId, rawQuery).range(from, from + SHEET_PAGE - 1);
-    if (error) fail(error);
-    items.push(...(data || []).map(draftItem));
-    if (!data || data.length < SHEET_PAGE) break;
-  }
+  const items = (await collectRows(supabase, userId, rawQuery, { limit: SHEET_MAX, trash: false })).map(row => draftItem(row, userId));
   if (!items.length) return { file: null, count: 0, photos: 0, missed: 0 };
 
   // 용량이 모자랄 때 대표사진이 먼저 들어가도록 대표사진을 모두 받은 뒤 추가사진을 받습니다.
   const stored = await storedPhotoRows(supabase, userId);
+  const sharedIds = items.filter(item => item.owner !== userId).map(item => item.id);
+  if (sharedIds.length) {
+    const extra = await photosForDrafts(supabase, sharedIds);
+    for (const [id, rows] of extra) stored.set(id, rows);
+  }
   const jobs = [];
   let missed = 0;
   for (const item of items) {
@@ -381,22 +574,27 @@ export async function exportDraftsXlsx(userId, rawQuery = '') {
   return { file, count: items.length, photos: photos.size, missed };
 }
 
-export async function getDraft(userId, id) {
-  const supabase = client();
+async function draftRow(supabase, id) {
   const { data, error } = await supabase
     .from('mb_detail_drafts')
-    .select('id, title, input, copy, updated_at')
+    .select('id, user_id, title, input, copy, updated_at')
     .eq('id', id)
-    .eq('user_id', userId)
     .maybeSingle();
   if (error) fail(error);
-  if (!data) throw Object.assign(new Error('작성 이력을 찾지 못했습니다.'), { status: 404 });
+  return data;
+}
+
+export async function getDraft(userId, id) {
+  const supabase = client();
+  const data = await draftRow(supabase, id);
+  const owners = await ownersSharingWith(supabase, userId);
+  if (!canRead(data, userId, owners)) throw Object.assign(new Error('작성 이력을 찾지 못했습니다.'), { status: 404 });
 
   const imagesResult = await supabase
     .from('mb_detail_images')
     .select('file_name, storage_path, mime_type, sort_order')
     .eq('draft_id', id)
-    .eq('user_id', userId)
+    .eq('user_id', data.user_id)
     .order('sort_order', { ascending: true });
   if (imagesResult.error) fail(imagesResult.error);
 
@@ -420,11 +618,14 @@ export async function getDraft(userId, id) {
 // 보관된 사진 한 장을 돌려줍니다. order는 대표사진이 0입니다.
 export async function getDraftImage(userId, draftId, order) {
   const supabase = client();
+  const draft = await draftRow(supabase, draftId);
+  const owners = await ownersSharingWith(supabase, userId);
+  if (!canRead(draft, userId, owners)) throw Object.assign(new Error('사진을 찾지 못했습니다.'), { status: 404 });
   const { data, error } = await supabase
     .from('mb_detail_images')
     .select('file_name, storage_path, mime_type')
     .eq('draft_id', draftId)
-    .eq('user_id', userId)
+    .eq('user_id', draft.user_id)
     .eq('sort_order', order)
     .order('storage_path', { ascending: false })
     .limit(1);
@@ -438,6 +639,86 @@ export async function getDraftImage(userId, draftId, order) {
     mime: ALLOWED_MIME.has(row.mime_type) ? row.mime_type : 'application/octet-stream',
     buffer: Buffer.from(await downloaded.data.arrayBuffer())
   };
+}
+
+const TEXT_LIMITS = [
+  ['code', 80, '상품코드는 80자까지 적을 수 있습니다.'],
+  ['name', 300, '제품명은 300자까지 적을 수 있습니다.'],
+  ['size', 1000, '사이즈는 1000자까지 적을 수 있습니다.'],
+  ['material', 1000, '재질은 1000자까지 적을 수 있습니다.'],
+  ['intro', 8000, '상품소개는 8000자까지 적을 수 있습니다.'],
+  ['features', 8000, '주요특징은 8000자까지 적을 수 있습니다.'],
+  ['usage', 8000, '사용방법은 8000자까지 적을 수 있습니다.']
+];
+
+function boundedText(value, max, message) {
+  const text = String(value ?? '').replace(/\u0000/g, '').trim();
+  if (text.length > max) throw Object.assign(new Error(message), { status: 400 });
+  return text;
+}
+
+function pageAddress(value) {
+  const text = boundedText(value, 2000, '페이지 주소는 2000자까지 적을 수 있습니다.');
+  if (!text) return '';
+  let url;
+  try { url = new URL(text); }
+  catch { throw Object.assign(new Error('페이지 주소 형식이 아닙니다.'), { status: 400 }); }
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') {
+    throw Object.assign(new Error('페이지 주소는 http 또는 https만 적을 수 있습니다.'), { status: 400 });
+  }
+  return url.href;
+}
+
+// 가져온 글과 페이지 주소만 고칩니다. 사진, 휴지통 표시, 그 밖의 저장 내용은 그대로 둡니다.
+export async function updateDraftFields(userId, id, fields) {
+  const supabase = client();
+  const data = await draftRow(supabase, id);
+  const owners = await ownersSharingWith(supabase, userId);
+  if (!canRead(data, userId, owners)) throw Object.assign(new Error('작성 이력을 찾지 못했습니다.'), { status: 404 });
+
+  const input = data.input && typeof data.input === 'object' ? { ...data.input } : {};
+  const incoming = fields && typeof fields === 'object' ? fields : {};
+  for (const [key, max, message] of TEXT_LIMITS) input[key] = boundedText(incoming[key], max, message);
+  const href = pageAddress(incoming.url);
+  const sources = Array.isArray(input.sources)
+    ? input.sources.map(source => (source && typeof source === 'object' ? { ...source } : source))
+    : [];
+  const slot = sources.findIndex(source => source && typeof source === 'object');
+  if (slot >= 0) sources[slot] = { ...sources[slot], url: href };
+  else if (href) sources.push({ code: input.code || '', url: href });
+  input.sources = sources;
+
+  const title = String(input.name || input.code || '').trim();
+  if (!title) throw Object.assign(new Error('제품명이나 상품코드를 남겨 주세요.'), { status: 400 });
+  const now = new Date().toISOString();
+  const updated = await supabase
+    .from('mb_detail_drafts')
+    .update({ title, input, updated_at: now })
+    .eq('id', id)
+    .eq('user_id', data.user_id)
+    .select('id, user_id, title, updated_at, input, copy')
+    .single();
+  if (updated.error) fail(updated.error);
+  return draftItem(updated.data, userId);
+}
+
+export async function setDraftCompleted(userId, id, done) {
+  const supabase = client();
+  const row = await draftRow(supabase, id);
+  const owners = await ownersSharingWith(supabase, userId);
+  if (!canRead(row, userId, owners)) throw Object.assign(new Error('작성 이력을 찾지 못했습니다.'), { status: 404 });
+  const input = { ...(row.input || {}) };
+  if (done) input.completedAt = new Date().toISOString();
+  else delete input.completedAt;
+  const updated = await supabase
+    .from('mb_detail_drafts')
+    .update({ input })
+    .eq('id', id)
+    .eq('user_id', row.user_id)
+    .select('id, user_id, title, updated_at, input, copy')
+    .single();
+  if (updated.error) fail(updated.error);
+  return draftItem(updated.data, userId);
 }
 
 export async function saveDraft(userId, body) {
@@ -460,6 +741,11 @@ export async function saveDraft(userId, body) {
   if (id) {
     const owned = await ownedDraft(supabase, userId, id);
     if (!owned) throw Object.assign(new Error('작성 이력을 찾지 못했습니다.'), { status: 404 });
+    const existing = await draftRow(supabase, id);
+    const prev = existing?.input || {};
+    if (prev.kind === SHARE_KIND) throw Object.assign(new Error('작성 이력을 찾지 못했습니다.'), { status: 404 });
+    if (prev.deletedAt) input.deletedAt = prev.deletedAt;
+    if (prev.completedAt) input.completedAt = prev.completedAt;
     const updated = await supabase
       .from('mb_detail_drafts')
       .update({ title, input, copy, updated_at: now })
@@ -518,6 +804,57 @@ export async function saveDraft(userId, body) {
     .single();
   if (saved.error) fail(saved.error);
   return saved.data;
+}
+
+const DRAFT_ID = /^[0-9a-f-]{36}$/i;
+
+function draftIds(ids) {
+  return [...new Set((Array.isArray(ids) ? ids : []).filter(id => DRAFT_ID.test(String(id))))].slice(0, 200);
+}
+
+async function ownedInputs(supabase, userId, ids) {
+  const wanted = draftIds(ids);
+  if (!wanted.length) throw Object.assign(new Error('작업을 선택해 주세요.'), { status: 400 });
+  const { data, error } = await supabase
+    .from('mb_detail_drafts')
+    .select('id, input')
+    .eq('user_id', userId)
+    .in('id', wanted);
+  if (error) fail(error);
+  return data || [];
+}
+
+export async function moveDraftsToTrash(userId, ids) {
+  const supabase = client();
+  const rows = await ownedInputs(supabase, userId, ids);
+  const stamp = new Date().toISOString();
+  for (const row of rows) {
+    if (row.input?.deletedAt) continue;
+    const updated = await supabase
+      .from('mb_detail_drafts')
+      .update({ input: { ...(row.input || {}), deletedAt: stamp }, updated_at: stamp })
+      .eq('id', row.id)
+      .eq('user_id', userId);
+    if (updated.error) fail(updated.error);
+  }
+  return rows.length;
+}
+
+export async function restoreDrafts(userId, ids) {
+  const supabase = client();
+  const rows = await ownedInputs(supabase, userId, ids);
+  const stamp = new Date().toISOString();
+  for (const row of rows) {
+    const input = { ...(row.input || {}) };
+    delete input.deletedAt;
+    const updated = await supabase
+      .from('mb_detail_drafts')
+      .update({ input, updated_at: stamp })
+      .eq('id', row.id)
+      .eq('user_id', userId);
+    if (updated.error) fail(updated.error);
+  }
+  return rows.length;
 }
 
 export async function deleteDraft(userId, id) {
