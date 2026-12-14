@@ -152,7 +152,7 @@ async function load() {
     return;
   }
   if (response.status === 403) {
-    location.href = '/';
+    location.href = window.matchMedia('(max-width: 760px)').matches ? '/account' : '/';
     return;
   }
   if (!response.ok) {
@@ -174,7 +174,9 @@ $('find').addEventListener('submit', event => {
 });
 
 fetch('/api/me').then(response => response.json()).then(data => {
-  if (data.account?.role !== 'admin') location.href = '/';
+  if (data.account?.role !== 'admin') {
+    location.href = window.matchMedia('(max-width: 760px)').matches ? '/account' : '/';
+  }
   else load();
 }).catch(() => {
   $('works-note').textContent = '계정을 확인하지 못했습니다.';

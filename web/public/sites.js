@@ -135,6 +135,7 @@ function paintSites(sites, keepNote) {
     const body = document.createElement('div');
     body.className = 'site-known';
     const text = document.createElement('div');
+    text.className = 'site-copy';
     const title = document.createElement('strong');
     title.textContent = site.brand ? `${site.brand} · ${site.host}` : site.host;
     const meta = document.createElement('small');

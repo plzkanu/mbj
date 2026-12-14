@@ -1,7 +1,10 @@
 // 작업실, 내 작업, 계정 화면의 상단 메뉴입니다. 로그아웃과 로그인 계정을 같은 자리에 둡니다.
+// 휴대폰에서는 상품 작성 보기와 계정만 엽니다.
 
 const user = document.getElementById('top-user');
 const logout = document.getElementById('logout');
+const phone = window.matchMedia('(max-width: 760px)');
+const phoneAway = new Set(['/', '/index.html', '/history', '/sites']);
 
 if (logout) {
   logout.addEventListener('click', async () => {
@@ -28,6 +31,9 @@ async function showUser() {
         const link = document.getElementById(id);
         if (link) link.hidden = false;
       }
+    }
+    if (phone.matches && phoneAway.has(location.pathname)) {
+      location.replace(account.role === 'admin' ? '/works' : '/account');
     }
   } catch {
     user.textContent = '';
