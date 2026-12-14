@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#F7F3EC">
+  <title>사이트 학습 | 문보장 상품상세 작업실</title>
+  <link href="https://fonts.googleapis.com/css2?family=Nanum+Myeongjo:wght@400;700;800&family=Noto+Sans+KR:wght@300;400;500;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/studio.css">
+</head>
+<body class="history-body">
+  <header class="top">
+    <div class="top-brand">
+      <b>文寶藏</b>
+      <span>문보장</span>
+    </div>
+    <div class="top-title">
+      <strong>사이트 학습</strong>
+      <small>브랜드와 상품 페이지 주소를 넣으면 그 사이트를 기억합니다</small>
+    </div>
+    <nav class="top-nav" aria-label="작업실 메뉴">
+      <a class="nav-link" href="/">작업실</a>
+      <a class="nav-link" href="/history">내 작업 찾기</a>
+      <a class="nav-link" href="/works" id="nav-works" hidden>상품 작성 보기</a>
+      <a class="nav-link" href="/sites" id="nav-sites" aria-current="page">사이트 학습</a>
+      <a class="nav-link" href="/account">계정</a>
+      <span class="top-user" id="top-user">계정 확인 중</span>
+      <button type="button" class="ghost" id="logout">로그아웃</button>
+    </nav>
+  </header>
+  <main>
+    <p class="kicker">SITES</p>
+    <h2>사이트 학습</h2>
+    <p class="hint">한 줄에 브랜드와 상품 페이지 주소를 적으면 차례로 살펴보고, 그 사이트의 브랜드와 정보 위치를 기억합니다. 이후 그 사이트에서 상품을 가져오면 같은 브랜드가 작업에 저장됩니다.</p>
+    <p class="hint" id="site-note" role="status">배운 사이트를 확인하고 있습니다.</p>
+    <form id="learn-form" autocomplete="off">
+      <textarea id="learn-urls" rows="8" maxlength="60000" placeholder="브랜드 https://상품-페이지-주소" aria-label="배울 브랜드와 상품 페이지 주소"></textarea>
+      <div class="learn-actions">
+        <button type="submit" class="primary" id="learn-start">학습 시작</button>
+        <button type="button" class="ghost" id="learn-stop" hidden>중지</button>
+      </div>
+    </form>
+    <div class="bulk-progress" id="learn-progress" hidden>
+      <span>사이트 학습</span>
+      <progress id="learn-bar" max="100" value="0" aria-label="사이트 학습 진행률"></progress>
+      <strong id="learn-percent">0%</strong>
+      <span id="learn-count"></span>
+    </div>
+    <ul class="find-list" id="learn-log"></ul>
+    <h3>배운 사이트</h3>
+    <form id="site-find" class="find-bar" role="search">
+      <input id="site-query" type="search" maxlength="200" placeholder="브랜드 또는 공식 주소" aria-label="브랜드 또는 공식 주소">
+      <button type="submit" class="primary">찾기</button>
+    </form>
+    <ul class="find-list" id="site-list"></ul>
+  </main>
+  <script type="module" src="/topbar.js"></script>
+  <script type="module" src="/sites.js"></script>
+</body>
+</html>

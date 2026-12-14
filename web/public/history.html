@@ -22,6 +22,7 @@
       <a class="nav-link" href="/">작업실</a>
       <a class="nav-link" href="/history" aria-current="page">내 작업 찾기</a>
       <a class="nav-link" href="/works" id="nav-works" hidden>상품 작성 보기</a>
+      <a class="nav-link" href="/sites" id="nav-sites" hidden>사이트 학습</a>
       <a class="nav-link" href="/account">계정</a>
       <span class="top-user" id="top-user">계정 확인 중</span>
       <button type="button" class="ghost" id="logout">로그아웃</button>
@@ -35,9 +36,9 @@
       <button type="button" role="tab" id="show-done" aria-selected="false">완료</button>
       <button type="button" role="tab" id="show-trash" aria-selected="false">휴지통</button>
     </div>
-    <p class="hint" id="find-note">상품코드, 제품명, 재질, 특징, 사이트 주소 일부로 찾습니다. 직접 저장한 작업과, 계정에서 나에게 공유한 사람의 작업이 보입니다.</p>
+    <p class="hint" id="find-note">상품코드, 브랜드, 제품명, 재질, 특징, 사이트 주소 일부로 찾습니다. 직접 저장한 작업과, 계정에서 나에게 공유한 사람의 작업이 보입니다.</p>
     <form id="find" class="find-bar" role="search">
-      <input id="find-query" type="search" maxlength="120" placeholder="상품코드, 제품명, 재질, 특징, 사이트 주소" aria-label="찾을 내용">
+      <input id="find-query" type="search" maxlength="120" placeholder="상품코드, 브랜드, 제품명, 재질, 특징, 사이트 주소" aria-label="찾을 내용">
       <button type="submit" class="primary">찾기</button>
       <button type="button" class="ghost" id="download-sheet">엑셀 받기</button>
       <button type="button" class="ghost" id="save-folder">사진을 다른 폴더에 저장</button>
@@ -58,9 +59,10 @@
   <dialog id="edit-dialog" class="edit-dialog">
     <form id="edit-form">
       <h3>가져온 정보 수정</h3>
-      <p class="hint" id="edit-note">상품코드, 제품명, 소개와 페이지 주소를 고칩니다. 사진은 그대로 둡니다.</p>
+      <p class="hint" id="edit-note">브랜드, 상품코드, 제품명, 소개와 페이지 주소를 고칩니다. 사진은 그대로 둡니다.</p>
       <div class="edit-fields">
         <label>상품코드 <input id="edit-code" name="code" maxlength="80" autocomplete="off"></label>
+        <label>브랜드 <input id="edit-brand" name="brand" maxlength="80" autocomplete="off"></label>
         <label>제품명 <input id="edit-name" name="name" maxlength="300" autocomplete="off"></label>
         <label>사이즈 <input id="edit-size" name="size" maxlength="1000" autocomplete="off"></label>
         <label>재질 <input id="edit-material" name="material" maxlength="1000" autocomplete="off"></label>

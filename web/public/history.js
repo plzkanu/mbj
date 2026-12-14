@@ -236,6 +236,7 @@ function paintSheet() {
     },
     { label: '완료', size: 'done', value: item => doneBox(item) },
     { label: '상품코드', size: 'short', value: item => item.code },
+    { label: '브랜드', size: 'short', value: item => item.brand },
     { label: '페이지 주소', size: 'mid', value: item => externalLink(item.url) },
     { label: '제품명', size: 'mid', value: item => item.name },
     { label: '사이즈', size: 'mid', value: item => item.size },
@@ -301,6 +302,7 @@ function paint(items, query) {
     facts.className = 'fact-list';
     facts.append(
       factRow('상품코드', item.code),
+      factRow('브랜드', item.brand),
       factRow('제품명', item.name),
       factRow('사이즈', item.size),
       factRow('재질', item.material),
@@ -487,13 +489,13 @@ async function downloadSheet() {
   }
 }
 
-const EDIT_FIELDS = ['code', 'name', 'size', 'material', 'intro', 'features', 'usage', 'url'];
+const EDIT_FIELDS = ['code', 'brand', 'name', 'size', 'material', 'intro', 'features', 'usage', 'url'];
 let editingId = '';
 
 function openEdit(item) {
   editingId = item.id;
   for (const key of EDIT_FIELDS) $(`edit-${key}`).value = item[key] || '';
-  $('edit-note').textContent = '상품코드, 제품명, 소개와 페이지 주소를 고칩니다. 사진은 그대로 둡니다.';
+  $('edit-note').textContent = '브랜드, 상품코드, 제품명, 소개와 페이지 주소를 고칩니다. 사진은 그대로 둡니다.';
   $('edit-dialog').showModal();
   $('edit-code').focus();
 }

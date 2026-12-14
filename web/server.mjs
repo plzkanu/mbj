@@ -6,7 +6,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { launchBrowser } from '../lib/browser.mjs';
-import { fetchProductPage, fetchRemoteImage } from '../lib/fetch-product.mjs';
+import { fetchProductPage, fetchRemoteImage, inspectProductPage } from '../lib/fetch-product.mjs';
+import { hostOf, siteProfile } from '../lib/site-profiles.mjs';
 import { applyHouseStyle, isStyleConfigured } from '../lib/house-style.mjs';
 import { fieldsToKorean } from '../lib/translate.mjs';
 import { BULK_MAX_BYTES, BULK_MAX_ROWS, bulkTemplate, readBulkFile, readBulkText } from './bulk.mjs';
@@ -52,6 +53,7 @@ import {
   sessionCookie,
   tooManyAttempts
 } from './auth.mjs';
+import { deleteSiteProfile, refreshSiteProfiles, saveSiteProfile } from './site-store.mjs';
 
 loadEnv();
 
@@ -238,7 +240,7 @@ async function requireAdmin(req) {
 
 function requireUser(req, res, url) {
   if (currentUser(req)) return true;
-  if (req.method === 'GET' && (url === '/' || url === '/index.html' || url === '/history' || url === '/account' || url === '/works')) {
+  if (req.method === 'GET' && (url === '/' || url === '/index.html' || url === '/history' || url === '/account' || url === '/works' || url === '/sites')) {
     res.writeHead(302, { Location: '/login', 'Cache-Control': 'no-store' });
     res.end();
     return false;
@@ -325,6 +327,19 @@ const server = http.createServer(async (req, res) => {
     }
     if (req.method === 'GET' && url === '/works.js') {
       serveFile(res, path.join(PUBLIC_DIR, 'works.js'));
+      return;
+    }
+    if (req.method === 'GET' && url === '/sites') {
+      if (!(await isAdmin(currentUser(req).id))) {
+        res.writeHead(302, { Location: '/', 'Cache-Control': 'no-store' });
+        res.end();
+        return;
+      }
+      serveFile(res, path.join(PUBLIC_DIR, 'sites.html'));
+      return;
+    }
+    if (req.method === 'GET' && url === '/sites.js') {
+      serveFile(res, path.join(PUBLIC_DIR, 'sites.js'));
       return;
     }
     if (req.method === 'GET' && url === '/account') {
@@ -445,6 +460,51 @@ const server = http.createServer(async (req, res) => {
         style: isStyleConfigured(),
         historyError: getSupabaseConfigError()
       });
+      return;
+    }
+    if (req.method === 'GET' && url === '/api/sites') {
+      await requireAdmin(req);
+      sendJson(res, 200, { sites: await refreshSiteProfiles() });
+      return;
+    }
+    if (req.method === 'POST' && url === '/api/sites/preview') {
+      await requireAdmin(req);
+      const body = await jsonBody(req);
+      const pageUrl = String(body.url || '').trim();
+      if (!pageUrl || pageUrl.length > 2000) {
+        sendJson(res, 400, { error: '상품 페이지 주소를 입력해 주세요.' });
+        return;
+      }
+      const inspected = await inspectProductPage({
+        url: pageUrl,
+        openBrowser: async () => {
+          if (!(await pngAvailable())) return null;
+          return getBrowser();
+        }
+      });
+      await refreshSiteProfiles();
+      sendJson(res, 200, {
+        ...inspected,
+        host: hostOf(inspected.pageUrl),
+        profile: siteProfile(inspected.pageUrl)
+      });
+      return;
+    }
+    if (req.method === 'POST' && url === '/api/sites') {
+      const user = await requireAdmin(req);
+      const body = await jsonBody(req);
+      sendJson(res, 200, await saveSiteProfile(user.id, {
+        sampleUrl: body.url,
+        fields: body.fields,
+        note: body.note,
+        brand: body.brand
+      }));
+      return;
+    }
+    if (req.method === 'DELETE' && url === '/api/sites') {
+      await requireAdmin(req);
+      await deleteSiteProfile(new URL(req.url, 'http://local').searchParams.get('host') || '');
+      sendJson(res, 200, { ok: true });
       return;
     }
     if (req.method === 'GET' && url === '/api/works') {
@@ -599,6 +659,7 @@ const server = http.createServer(async (req, res) => {
       product.styled = styled.applied;
       product.styleNotes = styled.notes;
       product.translated = !styled.applied && translated.length > 0;
+      product.brand = siteProfile(pageUrl)?.brand || '';
 
       let saved = null;
       let saveError = '';
@@ -609,6 +670,7 @@ const server = http.createServer(async (req, res) => {
         const draft = {
           input: {
             code: product.code,
+            brand: product.brand,
             name: product.name,
             size: product.size,
             material: product.material,
@@ -692,9 +754,13 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
-server.listen(PORT, HOST, () => {
-  console.log(`문보장 상품상세 작업실: http://localhost:${PORT}`);
-});
+refreshSiteProfiles()
+  .catch(error => console.error(error))
+  .finally(() => {
+    server.listen(PORT, HOST, () => {
+      console.log(`문보장 상품상세 작업실: http://localhost:${PORT}`);
+    });
+  });
 
 for (const signal of ['SIGINT', 'SIGTERM']) {
   process.on(signal, async () => {

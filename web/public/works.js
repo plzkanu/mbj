@@ -82,6 +82,7 @@ function paintSheet() {
     { label: '작성자', size: 'mid', value: item => personLabel(item.owner) },
     { label: '상태', size: 'short', value: item => item.completed ? '완료' : '진행' },
     { label: '상품코드', size: 'short', value: item => item.code },
+    { label: '브랜드', size: 'short', value: item => item.brand },
     { label: '제품명', size: 'mid', value: item => item.name },
     { label: '페이지 주소', size: 'mid', value: item => externalLink(item.url) },
     { label: '저장 일시', size: 'short', value: item => formatWhen(item.updated_at) },
@@ -121,6 +122,7 @@ function paint(items) {
     facts.className = 'fact-list';
     facts.append(
       factRow('상품코드', item.code),
+      factRow('브랜드', item.brand),
       factRow('제품명', item.name),
       factRow('사이즈', item.size),
       factRow('재질', item.material),

@@ -130,6 +130,7 @@ function searchTerm(value) {
 const ACCOUNT_ID = /^[a-z][a-z0-9_-]{2,19}$/;
 
 const SHARE_KIND = 'account-share';
+const HIDDEN_KINDS = new Set(['account-share', 'site-profile']);
 
 function viewerIds(input) {
   const raw = Array.isArray(input?.viewers) ? input.viewers : [];
@@ -148,7 +149,7 @@ async function ownersSharingWith(supabase, userId) {
 }
 
 function canRead(row, userId, owners) {
-  if (!row || row.input?.kind === SHARE_KIND) return false;
+  if (!row || HIDDEN_KINDS.has(row.input?.kind)) return false;
   if (row.user_id === userId) return true;
   if (row.input?.deletedAt) return false;
   return owners.includes(row.user_id);
@@ -164,7 +165,7 @@ async function viewerIsAdmin(supabase, userId) {
 }
 
 async function mayRead(supabase, row, userId) {
-  if (!row || row.input?.kind === SHARE_KIND) return false;
+  if (!row || HIDDEN_KINDS.has(row.input?.kind)) return false;
   const owners = await ownersSharingWith(supabase, userId);
   if (canRead(row, userId, owners)) return true;
   return viewerIsAdmin(supabase, userId);
@@ -191,6 +192,7 @@ function draftSearch(supabase, rawQuery) {
     query = query.or([
       `title.ilike.${pattern}`,
       `input->>code.ilike.${pattern}`,
+      `input->>brand.ilike.${pattern}`,
       `input->>name.ilike.${pattern}`,
       `input->>size.ilike.${pattern}`,
       `input->>material.ilike.${pattern}`,
@@ -252,6 +254,7 @@ function draftItem(row, viewerId) {
     id: row.id,
     title: row.title || input.name || input.code || row.copy?.name || '이름 없는 상품',
     code: input.code || '',
+    brand: input.brand || '',
     name: input.name || '',
     size: input.size || '',
     material: input.material || '',
@@ -444,6 +447,7 @@ const SHEET_IMAGE_EXT = { 'image/jpeg': 'jpeg', 'image/png': 'png', 'image/gif':
 // 추가사진 열은 사용방법 뒤에, 찾은 작업 가운데 사진이 가장 많은 것에 맞춰 붙입니다.
 const SHEET_HEAD = [
   ['상품코드', 'code', 18],
+  ['브랜드', 'brand', 18],
   ['대표사진', 'photo0', 15],
   ['제품명', 'name', 30],
   ['사이즈', 'size', 22],
@@ -699,6 +703,7 @@ export async function getDraftImage(userId, draftId, order) {
 
 const TEXT_LIMITS = [
   ['code', 80, '상품코드는 80자까지 적을 수 있습니다.'],
+  ['brand', 80, '브랜드는 80자까지 적을 수 있습니다.'],
   ['name', 300, '제품명은 300자까지 적을 수 있습니다.'],
   ['size', 1000, '사이즈는 1000자까지 적을 수 있습니다.'],
   ['material', 1000, '재질은 1000자까지 적을 수 있습니다.'],
@@ -799,9 +804,10 @@ export async function saveDraft(userId, body) {
     if (!owned) throw Object.assign(new Error('작성 이력을 찾지 못했습니다.'), { status: 404 });
     const existing = await draftRow(supabase, id);
     const prev = existing?.input || {};
-    if (prev.kind === SHARE_KIND) throw Object.assign(new Error('작성 이력을 찾지 못했습니다.'), { status: 404 });
+    if (HIDDEN_KINDS.has(prev.kind)) throw Object.assign(new Error('작성 이력을 찾지 못했습니다.'), { status: 404 });
     if (prev.deletedAt) input.deletedAt = prev.deletedAt;
     if (prev.completedAt) input.completedAt = prev.completedAt;
+    if (!String(input.brand || '').trim() && prev.brand) input.brand = prev.brand;
     const updated = await supabase
       .from('mb_detail_drafts')
       .update({ title, input, copy, updated_at: now })

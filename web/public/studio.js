@@ -7,6 +7,7 @@ let view = 'card';
 
 const FACTS = [
   ['상품코드', 'code'],
+  ['브랜드', 'brand'],
   ['제품명', 'name'],
   ['사이즈', 'size'],
   ['재질', 'material'],
@@ -63,6 +64,7 @@ function paintSheet() {
   };
   wrap.append(buildSheet([
     { label: '상품코드', size: 'short', value: product => product.code },
+    { label: '브랜드', size: 'short', value: product => product.brand },
     { label: '페이지 주소', size: 'mid', value: product => externalLink(product.url) },
     { label: '대표사진', size: 'photo', value: photo(0) },
     { label: '제품명', size: 'mid', value: product => product.name },
@@ -112,9 +114,9 @@ function paintResult(row, product) {
   box.replaceChildren();
   const facts = document.createElement('dl');
   facts.className = 'fact-list';
-  facts.append(factRow('상품코드', product.code), factRow('제품명', product.name));
+  facts.append(factRow('상품코드', product.code), factRow('브랜드', product.brand), factRow('제품명', product.name));
   facts.append(externalFact(product.url));
-  for (const [label, key] of FACTS.slice(2)) facts.append(factRow(label, product[key]));
+  for (const [label, key] of FACTS.slice(3)) facts.append(factRow(label, product[key]));
   box.append(facts);
   const images = product.images || [];
   if (images.length) {

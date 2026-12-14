@@ -742,3 +742,11 @@ iframe[hidden], .preview-empty[hidden], .preview-text[hidden] { display: none; }
   iframe { left: 0; width: 100%; transform: none; }
   .split, .spec-row, .source-row { grid-template-columns: 1fr; }
 }
+#learn-form textarea { min-height: 168px; margin: 8px 0 12px; }
+.learn-actions { display: flex; gap: 10px; align-items: center; margin: 8px 0 22px; }
+#learn-log { margin-bottom: 18px; }
+#learn-log:empty { display: none; }
+#learn-log small { display: block; margin-top: 4px; color: var(--muted); }
+.site-known { display: flex; justify-content: space-between; gap: 16px; align-items: center; }
+.site-known small, .site-known .page-link { display: block; margin-top: 4px; word-break: break-all; }
+.site-known small { color: var(--muted); }

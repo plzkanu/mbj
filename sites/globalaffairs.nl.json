@@ -1,8 +1,0 @@
-{
-  "host": "globalaffairs.nl",
-  "note": "상품 제목이 제품명이고, SKU가 상품코드입니다. 사이즈와 재질은 상품설명 안의 Size, Material 줄에 있습니다.",
-  "fields": {
-    "name": { "tag": "h1", "class": "product_title" },
-    "code": { "tag": "span", "class": "sku" }
-  }
-}
