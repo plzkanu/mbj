@@ -1,5 +1,6 @@
 import { allShapes } from '/lib/brand.mjs';
-import { buildSheet, photoLink, setupViewTabs } from '/sheet-view.js';
+import { chooseImageFolder, currentFolderName, ensureImageFolder, folderSavedText, restoreImageFolder, saveImageGroups } from '/save-folder.js';
+import { buildSheet, externalLink, photoLink, setupViewTabs } from '/sheet-view.js';
 
 const $ = id => document.getElementById(id);
 let view = 'card';
@@ -13,6 +14,18 @@ const FACTS = [
   ['주요특징', 'features'],
   ['사용방법', 'usage']
 ];
+
+function externalFact(url) {
+  const row = document.createElement('div');
+  const term = document.createElement('dt');
+  term.textContent = '페이지 주소';
+  const desc = document.createElement('dd');
+  const link = externalLink(url);
+  if (link) desc.append(link);
+  else desc.textContent = '없음';
+  row.append(term, desc);
+  return row;
+}
 
 function factRow(label, value) {
   const row = document.createElement('div');
@@ -50,6 +63,7 @@ function paintSheet() {
   };
   wrap.append(buildSheet([
     { label: '상품코드', size: 'short', value: product => product.code },
+    { label: '페이지 주소', size: 'mid', value: product => externalLink(product.url) },
     { label: '대표사진', size: 'photo', value: photo(0) },
     { label: '제품명', size: 'mid', value: product => product.name },
     { label: '사이즈', size: 'mid', value: product => product.size },
@@ -62,13 +76,45 @@ function paintSheet() {
 }
 
 // 가져온 내용과 사진을 그 줄 아래에 보여 줍니다. 사진을 누르면 저장된 이름으로 내려받습니다.
+function paintFolder(name) {
+  const note = $('folder-note');
+  const button = $('choose-folder');
+  if (!note || !button) return;
+  if (name) {
+    note.textContent = `사진은 「${name}」 폴더에 저장됩니다. 가져오기를 누르면 그 폴더에 바로 들어갑니다.`;
+    button.textContent = '사진 폴더 바꾸기';
+  } else {
+    note.textContent = '사진 폴더를 아직 고르지 않았습니다. 가져오기를 누르면 폴더를 고른 뒤 그 폴더에 사진을 저장합니다.';
+    button.textContent = '사진 폴더 고르기';
+  }
+}
+
+async function storeImages(product, code) {
+  const text = folderSavedText(await saveImageGroups([{ code: product.code || code, images: product.images }]));
+  paintFolder(currentFolderName());
+  return text;
+}
+
+async function saveRowImages(product, note) {
+  try {
+    paintFolder(await ensureImageFolder({ interactive: true }));
+    note.textContent = await storeImages(product, product.code);
+  } catch (error) {
+    if (error?.name === 'AbortError') return;
+    note.textContent = error.message || '사진을 폴더에 저장하지 못했습니다.';
+  }
+}
+
 function paintResult(row, product) {
+  product.url = product.url || row.querySelector('[data-source="url"]')?.value.trim() || '';
   row.product = product;
   const box = row.querySelector('.source-result');
   box.replaceChildren();
   const facts = document.createElement('dl');
   facts.className = 'fact-list';
-  for (const [label, key] of FACTS) facts.append(factRow(label, product[key]));
+  facts.append(factRow('상품코드', product.code), factRow('제품명', product.name));
+  facts.append(externalFact(product.url));
+  for (const [label, key] of FACTS.slice(2)) facts.append(factRow(label, product[key]));
   box.append(facts);
   const images = product.images || [];
   if (images.length) {
@@ -95,6 +141,15 @@ function paintResult(row, product) {
       list.append(item);
     }
     box.append(list);
+    const save = document.createElement('button');
+    save.type = 'button';
+    save.className = 'ghost';
+    save.textContent = '이 사진을 폴더에 다시 저장';
+    const saveNote = document.createElement('p');
+    saveNote.className = 'hint source-note';
+    saveNote.setAttribute('role', 'status');
+    save.addEventListener('click', () => saveRowImages(product, saveNote));
+    box.append(save, saveNote);
   }
   box.hidden = false;
   paintSheet();
@@ -102,7 +157,7 @@ function paintResult(row, product) {
 
 // 한 줄을 가져옵니다. 저장까지 됐으면 'saved', 가져왔지만 저장하지 못했으면 'unsaved', 가져오지 못했으면 'failed',
 // 로그인이 풀렸으면 'login'을 돌려줍니다. lean이면 사진을 통째로 받지 않고 저장된 사진의 주소만 받습니다.
-async function fetchSource(row, { lean = false } = {}) {
+async function fetchSource(row, { lean = false, pickFolder = true } = {}) {
   const codeInput = row.querySelector('[data-source="code"]');
   const urlInput = row.querySelector('[data-source="url"]');
   const note = row.querySelector('.source-note');
@@ -116,6 +171,20 @@ async function fetchSource(row, { lean = false } = {}) {
   }
   const button = row.querySelector('.source-actions .primary');
   button.disabled = true;
+  let folderReady = false;
+  let folderProblem = '';
+  try {
+    if (pickFolder) {
+      paintFolder(await ensureImageFolder({ interactive: true }));
+      folderReady = true;
+    } else {
+      await ensureImageFolder({ interactive: false });
+      folderReady = true;
+    }
+  } catch (error) {
+    if (error?.name !== 'AbortError') folderProblem = error.message || '사진 폴더를 고르지 못했습니다.';
+    else folderProblem = '폴더 선택을 취소해서 사진은 폴더에 넣지 않습니다.';
+  }
   note.textContent = '페이지에 적힌 정보를 찾고 있습니다. 표가 늦게 뜨는 사이트는 조금 더 걸립니다.';
   try {
     // 같은 줄에서 같은 코드와 주소를 다시 가져오면 앞서 저장한 작업을 고칩니다.
@@ -146,6 +215,16 @@ async function fetchSource(row, { lean = false } = {}) {
       parts.push(`내 작업에 「${data.saved.title}」을 저장했습니다.`);
     } else {
       parts.push(`내 작업에 저장하지 못했습니다. ${data.saveError || ''}`.trim());
+    }
+    if (folderReady && (product.images || []).length) {
+      try {
+        const stored = await storeImages(product, code);
+        if (stored) parts.push(stored);
+      } catch (error) {
+        parts.push(error.message || '사진을 폴더에 저장하지 못했습니다.');
+      }
+    } else if (folderProblem) {
+      parts.push(folderProblem);
     }
     note.textContent = parts.join(' ');
     return data.saved ? 'saved' : 'unsaved';
@@ -212,6 +291,14 @@ async function startBulk() {
   const start = $('bulk-start');
   const stop = $('bulk-stop');
   start.disabled = true;
+  try {
+    paintFolder(await ensureImageFolder({ interactive: true }));
+  } catch (error) {
+    start.disabled = false;
+    if (error?.name === 'AbortError') return;
+    note.textContent = error.message || '사진 폴더를 고르지 못했습니다.';
+    return;
+  }
   note.textContent = '올린 내용을 읽고 있습니다.';
   let items;
   try {
@@ -254,7 +341,7 @@ async function startBulk() {
   const work = async () => {
     while (!run.stop && queue.length) {
       const { item, row } = queue.shift();
-      const outcome = await fetchSource(row, { lean: true });
+      const outcome = await fetchSource(row, { lean: true, pickFolder: false });
       holdRow(row, false);
       // 로그인이 풀리면 로그인 화면으로 넘어가므로, 닫을지 묻지 않도록 바로 끝냅니다.
       if (outcome === 'login') {
@@ -389,6 +476,15 @@ async function boot() {
     paintSheet();
   });
   $('add-source').addEventListener('click', () => addSourceRow().querySelector('[data-source="code"]').focus());
+  $('choose-folder').addEventListener('click', async () => {
+    try {
+      paintFolder(await chooseImageFolder());
+    } catch (error) {
+      if (error?.name === 'AbortError') return;
+      $('folder-note').textContent = error.message || '사진 폴더를 고르지 못했습니다.';
+    }
+  });
+  paintFolder(await restoreImageFolder());
   $('bulk-start').addEventListener('click', startBulk);
   $('bulk-stop').addEventListener('click', () => {
     if (!bulkRun) return;

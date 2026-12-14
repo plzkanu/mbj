@@ -1,8 +1,11 @@
-import { buildSheet, setupViewTabs } from '/sheet-view.js';
+import { ensureImageFolder, folderSavedText, saveImageGroups } from '/save-folder.js';
+import { buildSheet, externalLink, setupViewTabs } from '/sheet-view.js';
 
 const $ = id => document.getElementById(id);
 let view = 'card';
 let found = [];
+let listed = false;
+let accountLabel = '';
 
 function formatWhen(iso) {
   const date = new Date(iso);
@@ -40,6 +43,22 @@ function shotStrip(images) {
   return strip;
 }
 
+async function saveFound(items) {
+  const note = $('find-note');
+  try {
+    await ensureImageFolder({ interactive: true });
+    const result = await saveImageGroups(items.map(item => ({ code: item.code || item.title, images: item.images })));
+    note.textContent = `${accountPrefix()}${folderSavedText(result)}`;
+  } catch (error) {
+    if (error?.name === 'AbortError') return;
+    note.textContent = error.message || '사진을 폴더에 저장하지 못했습니다.';
+  }
+}
+
+function accountPrefix() {
+  return accountLabel ? `${accountLabel} 계정의 작업만 보입니다. ` : '';
+}
+
 function removeButton(item) {
   const remove = document.createElement('button');
   remove.type = 'button';
@@ -58,6 +77,7 @@ function paintSheet() {
   if (wrap.hidden) return;
   wrap.append(buildSheet([
     { label: '상품코드', size: 'short', value: item => item.code },
+    { label: '페이지 주소', size: 'mid', value: item => externalLink(item.url) },
     { label: '제품명', size: 'mid', value: item => item.name },
     { label: '사이즈', size: 'mid', value: item => item.size },
     { label: '재질', size: 'mid', value: item => item.material },
@@ -76,7 +96,13 @@ function paintSheet() {
         open.className = 'nav-link';
         open.href = `/?draft=${encodeURIComponent(item.id)}`;
         open.textContent = '열기';
-        box.append(open, removeButton(item));
+        const photos = document.createElement('button');
+        photos.type = 'button';
+        photos.className = 'ghost';
+        photos.textContent = '사진 저장';
+        photos.disabled = !(item.images || []).length;
+        photos.addEventListener('click', () => saveFound([item]));
+        box.append(open, photos, removeButton(item));
         return box;
       }
     }
@@ -90,14 +116,16 @@ function paint(items, query) {
   list.replaceChildren();
   const note = $('find-note');
   if (!items.length) {
+    const scope = accountPrefix();
     note.textContent = query
-      ? `「${query}」에 맞는 작업이 없습니다.`
-      : '아직 저장된 작성이 없습니다. 작업실에서 상품을 가져온 뒤 여기서 찾으세요.';
+      ? `${scope}「${query}」에 맞는 작업이 없습니다.`
+      : `${scope}아직 저장된 작업이 없습니다. 작업실에서 상품을 가져온 뒤 여기서 찾으세요.`;
     return;
   }
+  const scope = accountPrefix();
   note.textContent = query
-    ? `「${query}」에 맞는 작업 ${items.length}건입니다. 카드나 표의 열기를 누르면 작업실에서 사진과 함께 엽니다.`
-    : `최근 작업 ${items.length}건입니다. 카드나 표의 열기를 누르면 작업실에서 사진과 함께 엽니다. 엑셀에는 찾은 작업이 모두 들어갑니다.`;
+    ? `${scope}「${query}」에 맞는 작업 ${items.length}건입니다. 페이지 주소를 누르면 상품 페이지가 열립니다.`
+    : `${scope}최근 작업 ${items.length}건입니다. 페이지 주소를 누르면 상품 페이지가 열립니다.`;
   for (const item of items) {
     const row = document.createElement('li');
     row.className = 'find-item';
@@ -120,7 +148,20 @@ function paint(items, query) {
     const when = document.createElement('small');
     when.textContent = formatWhen(item.updated_at);
     link.append(title, shots, facts, when);
-    row.append(link, removeButton(item));
+    const body = document.createElement('div');
+    body.append(link);
+    const page = externalLink(item.url);
+    if (page) body.append(page);
+    const photos = document.createElement('button');
+    photos.type = 'button';
+    photos.className = 'ghost';
+    photos.textContent = '사진 저장';
+    photos.disabled = !(item.images || []).length;
+    photos.addEventListener('click', () => saveFound([item]));
+    const actions = document.createElement('div');
+    actions.className = 'sheet-actions';
+    actions.append(photos, removeButton(item));
+    row.append(body, actions);
     list.append(row);
   }
 }
@@ -141,6 +182,7 @@ async function search(query) {
     paintSheet();
     return;
   }
+  listed = true;
   paint(data.items || [], query);
 }
 
@@ -201,6 +243,7 @@ setupViewTabs($('view-tabs'), next => {
   paintSheet();
 });
 $('download-sheet').addEventListener('click', downloadSheet);
+$('save-folder').addEventListener('click', () => saveFound(found));
 $('logout').addEventListener('click', async () => {
   await fetch('/api/logout', { method: 'POST' });
   location.href = '/login';
@@ -210,4 +253,8 @@ $('find').addEventListener('submit', event => {
   search($('find-query').value.trim());
 });
 
+fetch('/api/me').then(response => response.json()).then(data => {
+  accountLabel = data.account?.name ? `${data.account.id} (${data.account.name})` : (data.account?.id || '');
+  if (listed) paint(found, $('find-query').value.trim());
+}).catch(() => {});
 search('');

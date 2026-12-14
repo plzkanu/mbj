@@ -160,6 +160,7 @@ function draftItem(row) {
     usage: input.usage || '',
     url: Array.isArray(input.sources) ? (input.sources.find(source => source?.url)?.url || '') : '',
     imageNames: Array.isArray(input.imageNames) ? input.imageNames.filter(name => typeof name === 'string') : [],
+    imageSources: Array.isArray(input.imageSources) ? input.imageSources.filter(source => typeof source === 'string') : [],
     updated_at: row.updated_at
   };
 }
@@ -196,7 +197,12 @@ export async function listDrafts(userId, rawQuery = '') {
     if (!byDraft.has(row.draft_id)) byDraft.set(row.draft_id, []);
     byDraft.get(row.draft_id).push(row);
   }
-  for (const item of items) item.images = listImages(byDraft.get(item.id) || [], item.updated_at);
+  for (const item of items) {
+    item.images = listImages(byDraft.get(item.id) || [], item.updated_at).map((image, index) => ({
+      ...image,
+      remote: item.imageSources[index] || ''
+    }));
+  }
   return items;
 }
 
@@ -394,13 +400,19 @@ export async function getDraft(userId, id) {
     .order('sort_order', { ascending: true });
   if (imagesResult.error) fail(imagesResult.error);
 
+  const sources = Array.isArray(data.input?.imageSources) ? data.input.imageSources : [];
   const images = [];
   for (const row of imagesResult.data || []) {
     const downloaded = await supabase.storage.from(BUCKET).download(row.storage_path);
     if (downloaded.error) fail(downloaded.error);
     const buffer = Buffer.from(await downloaded.data.arrayBuffer());
     const mime = row.mime_type || 'image/jpeg';
-    images.push({ name: row.file_name, src: `data:${mime};base64,${buffer.toString('base64')}` });
+    const remote = sources[row.sort_order];
+    images.push({
+      name: row.file_name,
+      src: `data:${mime};base64,${buffer.toString('base64')}`,
+      remote: typeof remote === 'string' ? remote : ''
+    });
   }
   return { ...data, images };
 }

@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { launchBrowser } from '../lib/browser.mjs';
-import { fetchProductPage } from '../lib/fetch-product.mjs';
+import { fetchProductPage, fetchRemoteImage } from '../lib/fetch-product.mjs';
 import { applyHouseStyle, isStyleConfigured } from '../lib/house-style.mjs';
 import { fieldsToKorean } from '../lib/translate.mjs';
 import { BULK_MAX_BYTES, BULK_MAX_ROWS, bulkTemplate, readBulkFile, readBulkText } from './bulk.mjs';
@@ -314,6 +314,21 @@ const server = http.createServer(async (req, res) => {
       serveFile(res, path.join(PUBLIC_DIR, 'account.js'));
       return;
     }
+    if (req.method === 'GET' && url === '/save-folder.js') {
+      serveFile(res, path.join(PUBLIC_DIR, 'save-folder.js'));
+      return;
+    }
+    if (req.method === 'GET' && url === '/api/image') {
+      const imageUrl = new URL(req.url, 'http://local').searchParams.get('url') || '';
+      const image = await fetchRemoteImage(imageUrl);
+      send(res, 200, image.buffer, {
+        'Content-Type': image.mime,
+        'Content-Length': String(image.buffer.length),
+        'Cache-Control': 'private, max-age=3600',
+        'X-Content-Type-Options': 'nosniff'
+      });
+      return;
+    }
     if (req.method === 'GET' && url === '/api/me') {
       const token = cookieValue(req, 'mb_session');
       const info = await accountInfo(currentUser(req).id);
@@ -526,7 +541,8 @@ const server = http.createServer(async (req, res) => {
             features: product.features,
             usage: product.usage,
             sources: [{ code: typedCode, url: pageUrl }],
-            imageNames: product.images.map(image => image.name)
+            imageNames: product.images.map(image => image.name),
+            imageSources: product.images.map(image => image.remote || '')
           },
           copy: {},
           images: product.images
@@ -548,7 +564,8 @@ const server = http.createServer(async (req, res) => {
         const version = saved ? Date.parse(saved.updated_at) || Date.now() : 0;
         product.images = product.images.map((image, index) => ({
           name: image.name,
-          src: saved ? `/api/history/${saved.id}/images/${index}?v=${version}` : ''
+          src: saved ? `/api/history/${saved.id}/images/${index}?v=${version}` : '',
+          remote: image.remote || ''
         }));
       }
       sendJson(res, 200, { product, saved, saveError });

@@ -34,6 +34,18 @@ export function setupViewTabs(tabs, onChange) {
   show(rememberedView());
 }
 
+// 상품 페이지 주소입니다. 누르면 그 사이트가 새 창으로 열립니다.
+export function externalLink(url) {
+  if (!url) return '';
+  const link = document.createElement('a');
+  link.className = 'page-link';
+  link.href = url;
+  link.target = '_blank';
+  link.rel = 'noopener noreferrer';
+  link.textContent = url;
+  return link;
+}
+
 // 사진을 누르면 저장된 이름으로 내려받는 작은 그림을 만듭니다.
 export function photoLink(image) {
   const link = document.createElement('a');
