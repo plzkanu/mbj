@@ -154,6 +154,22 @@ function canRead(row, userId, owners) {
   return owners.includes(row.user_id);
 }
 
+async function viewerIsAdmin(supabase, userId) {
+  const { data, error } = await supabase.from('mb_detail_accounts').select('role').eq('id', userId).maybeSingle();
+  if (error) {
+    if (error.code === 'PGRST205' || error.code === '42P01') return false;
+    fail(error);
+  }
+  return data?.role === 'admin';
+}
+
+async function mayRead(supabase, row, userId) {
+  if (!row || row.input?.kind === SHARE_KIND) return false;
+  const owners = await ownersSharingWith(supabase, userId);
+  if (canRead(row, userId, owners)) return true;
+  return viewerIsAdmin(supabase, userId);
+}
+
 async function shareRows(supabase, userId) {
   const { data, error } = await supabase
     .from('mb_detail_drafts')
@@ -295,6 +311,48 @@ export async function listDrafts(userId, rawQuery = '', options = {}) {
     }));
   }
   return items;
+}
+
+export async function listAllWorks(viewerId, rawQuery = '', ownerId = '') {
+  const supabase = client();
+  if (!(await viewerIsAdmin(supabase, viewerId))) {
+    throw Object.assign(new Error('관리자만 쓸 수 있습니다.'), { status: 403 });
+  }
+  const owner = String(ownerId || '').trim().toLowerCase();
+  if (owner && !ACCOUNT_ID.test(owner)) throw Object.assign(new Error('사용자를 다시 골라 주세요.'), { status: 400 });
+  const { data, error } = await draftSearch(supabase, rawQuery)
+    .filter('input->>kind', 'is', null)
+    .filter('input->>deletedAt', 'is', null)
+    .limit(5000);
+  if (error) fail(error);
+  const rows = data || [];
+  const names = new Map((await listColleagueNames()).map(account => [account.id, account.name]));
+  const counts = new Map();
+  for (const row of rows) counts.set(row.user_id, (counts.get(row.user_id) || 0) + 1);
+  const users = [...names.keys(), ...counts.keys()]
+    .filter((id, index, all) => all.indexOf(id) === index)
+    .sort((a, b) => a.localeCompare(b))
+    .map(id => ({ id, name: names.get(id) || '', count: counts.get(id) || 0 }));
+  const shown = (owner ? rows.filter(row => row.user_id === owner) : rows).map(row => draftItem(row, viewerId));
+  if (shown.length) {
+    const images = await supabase
+      .from('mb_detail_images')
+      .select('draft_id, file_name, sort_order, storage_path')
+      .in('draft_id', shown.map(item => item.id));
+    if (images.error) fail(images.error);
+    const byDraft = new Map();
+    for (const row of images.data || []) {
+      if (!byDraft.has(row.draft_id)) byDraft.set(row.draft_id, []);
+      byDraft.get(row.draft_id).push(row);
+    }
+    for (const item of shown) {
+      item.images = listImages(byDraft.get(item.id) || [], item.updated_at).map((image, index) => ({
+        ...image,
+        remote: item.imageSources[index] || ''
+      }));
+    }
+  }
+  return { total: rows.length, users, items: shown };
 }
 
 async function countScoped(supabase, userIds, { trash = false, completed = false, open = false } = {}) {
@@ -587,8 +645,7 @@ async function draftRow(supabase, id) {
 export async function getDraft(userId, id) {
   const supabase = client();
   const data = await draftRow(supabase, id);
-  const owners = await ownersSharingWith(supabase, userId);
-  if (!canRead(data, userId, owners)) throw Object.assign(new Error('작성 이력을 찾지 못했습니다.'), { status: 404 });
+  if (!(await mayRead(supabase, data, userId))) throw Object.assign(new Error('작성 이력을 찾지 못했습니다.'), { status: 404 });
 
   const imagesResult = await supabase
     .from('mb_detail_images')
@@ -619,8 +676,7 @@ export async function getDraft(userId, id) {
 export async function getDraftImage(userId, draftId, order) {
   const supabase = client();
   const draft = await draftRow(supabase, draftId);
-  const owners = await ownersSharingWith(supabase, userId);
-  if (!canRead(draft, userId, owners)) throw Object.assign(new Error('사진을 찾지 못했습니다.'), { status: 404 });
+  if (!(await mayRead(supabase, draft, userId))) throw Object.assign(new Error('사진을 찾지 못했습니다.'), { status: 404 });
   const { data, error } = await supabase
     .from('mb_detail_images')
     .select('file_name, storage_path, mime_type')

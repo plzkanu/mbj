@@ -23,6 +23,8 @@ async function showUser() {
     const label = account.name ? `${account.id} (${account.name})` : account.id;
     user.textContent = label;
     user.title = `${label} 로그인 중`;
+    const works = document.getElementById('nav-works');
+    if (works && account.role === 'admin') works.hidden = false;
   } catch {
     user.textContent = '';
   }

@@ -21,6 +21,7 @@ import {
   getDraftImage,
   getSupabaseConfigError,
   isSupabaseConfigured,
+  listAllWorks,
   listDrafts,
   getAccountShare,
   listColleagueNames,
@@ -237,7 +238,7 @@ async function requireAdmin(req) {
 
 function requireUser(req, res, url) {
   if (currentUser(req)) return true;
-  if (req.method === 'GET' && (url === '/' || url === '/index.html' || url === '/history' || url === '/account')) {
+  if (req.method === 'GET' && (url === '/' || url === '/index.html' || url === '/history' || url === '/account' || url === '/works')) {
     res.writeHead(302, { Location: '/login', 'Cache-Control': 'no-store' });
     res.end();
     return false;
@@ -316,6 +317,14 @@ const server = http.createServer(async (req, res) => {
     }
     if (req.method === 'GET' && url === '/sheet-view.js') {
       serveFile(res, path.join(PUBLIC_DIR, 'sheet-view.js'));
+      return;
+    }
+    if (req.method === 'GET' && url === '/works') {
+      serveFile(res, path.join(PUBLIC_DIR, 'works.html'));
+      return;
+    }
+    if (req.method === 'GET' && url === '/works.js') {
+      serveFile(res, path.join(PUBLIC_DIR, 'works.js'));
       return;
     }
     if (req.method === 'GET' && url === '/account') {
@@ -436,6 +445,12 @@ const server = http.createServer(async (req, res) => {
         style: isStyleConfigured(),
         historyError: getSupabaseConfigError()
       });
+      return;
+    }
+    if (req.method === 'GET' && url === '/api/works') {
+      const user = await requireAdmin(req);
+      const params = new URL(req.url, 'http://local').searchParams;
+      sendJson(res, 200, await listAllWorks(user.id, params.get('q') || '', params.get('user') || ''));
       return;
     }
     const historyId = url.match(/^\/api\/history\/([0-9a-f-]{36})$/i);

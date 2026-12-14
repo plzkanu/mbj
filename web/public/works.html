@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#F7F3EC">
+  <title>상품 작성 보기 | 문보장 상품상세 작업실</title>
+  <link href="https://fonts.googleapis.com/css2?family=Nanum+Myeongjo:wght@400;700;800&family=Noto+Sans+KR:wght@300;400;500;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/studio.css">
+</head>
+<body class="history-body">
+  <header class="top">
+    <div class="top-brand">
+      <b>文寶藏</b>
+      <span>문보장</span>
+    </div>
+    <div class="top-title">
+      <strong>상품 작성 보기</strong>
+      <small>등록된 상품 작업을 사용자별로 봅니다</small>
+    </div>
+    <nav class="top-nav" aria-label="작업실 메뉴">
+      <a class="nav-link" href="/">작업실</a>
+      <a class="nav-link" href="/history">내 작업 찾기</a>
+      <a class="nav-link" href="/works" id="nav-works" aria-current="page">상품 작성 보기</a>
+      <a class="nav-link" href="/account">계정</a>
+      <span class="top-user" id="top-user">계정 확인 중</span>
+      <button type="button" class="ghost" id="logout">로그아웃</button>
+    </nav>
+  </header>
+  <main>
+    <p class="kicker">ADMIN</p>
+    <h2>상품 작성 보기</h2>
+    <p class="hint" id="works-note" role="status">등록된 작업을 확인하고 있습니다.</p>
+    <div class="user-picks" id="user-picks" role="tablist" aria-label="사용자"></div>
+    <form id="find" class="find-bar" role="search">
+      <input id="find-query" type="search" maxlength="120" placeholder="상품코드, 제품명, 재질, 특징, 사이트 주소" aria-label="찾을 내용">
+      <button type="submit" class="primary">찾기</button>
+    </form>
+    <div class="view-tabs" id="view-tabs" role="tablist" aria-label="보기 방식">
+      <button type="button" role="tab" data-view="card">카드</button>
+      <button type="button" role="tab" data-view="table">표</button>
+    </div>
+    <ul class="find-list" id="find-list"></ul>
+    <div id="find-sheet" class="sheet-wrap" hidden></div>
+  </main>
+  <script type="module" src="/topbar.js"></script>
+  <script type="module" src="/works.js"></script>
+</body>
+</html>

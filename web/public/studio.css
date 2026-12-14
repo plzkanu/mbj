@@ -369,6 +369,7 @@ body.history-body main {
 }
 .find-item.is-done .find-title a,
 .find-item.is-done .find-title strong,
+.find-item.is-done .find-title span,
 .find-item.is-done .done-check.is-on { color: var(--paper); }
 .find-item.is-done .done-mark {
   width: 16px;
@@ -430,6 +431,16 @@ body.history-body main {
 .done-check input:focus-visible + .done-mark { outline: 1px solid var(--ink); outline-offset: 3px; }
 .find-item .done-mark,
 .find-item .done-word { display: inline-flex; margin: 0; color: inherit; }
+.user-picks { display: flex; flex-wrap: wrap; gap: 8px 18px; margin: 4px 0 8px; }
+.user-picks button {
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid transparent;
+  border-radius: 0;
+  padding: 8px 0;
+  color: var(--muted);
+}
+.user-picks button.is-on { color: var(--ink); border-bottom-color: var(--ink); }
 .share-fields { display: grid; gap: 0; margin: 8px 0 18px; border-top: 1px solid var(--line); }
 .share-fields label {
   display: grid;
