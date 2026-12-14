@@ -164,10 +164,40 @@ function draftItem(row) {
   };
 }
 
+// 목록에 붙일 작은 사진 주소입니다. 원본은 화면이 그 줄을 보여줄 때 받습니다.
+function listImages(rows, updatedAt) {
+  if (!rows.length) return [];
+  const latest = rows.map(row => saveStamp(row.storage_path)).sort().pop();
+  const version = Date.parse(updatedAt) || 0;
+  return rows
+    .filter(row => saveStamp(row.storage_path) === latest)
+    .sort((a, b) => a.sort_order - b.sort_order)
+    .slice(0, MAX_IMAGES)
+    .map(row => ({
+      name: row.file_name || '',
+      src: `/api/history/${row.draft_id}/images/${row.sort_order}?v=${version}`
+    }));
+}
+
 export async function listDrafts(userId, rawQuery = '') {
-  const { data, error } = await draftQuery(client(), userId, rawQuery).limit(50);
+  const supabase = client();
+  const { data, error } = await draftQuery(supabase, userId, rawQuery).limit(50);
   if (error) fail(error);
-  return (data || []).map(draftItem);
+  const items = (data || []).map(draftItem);
+  if (!items.length) return items;
+  const images = await supabase
+    .from('mb_detail_images')
+    .select('draft_id, file_name, sort_order, storage_path')
+    .eq('user_id', userId)
+    .in('draft_id', items.map(item => item.id));
+  if (images.error) fail(images.error);
+  const byDraft = new Map();
+  for (const row of images.data || []) {
+    if (!byDraft.has(row.draft_id)) byDraft.set(row.draft_id, []);
+    byDraft.get(row.draft_id).push(row);
+  }
+  for (const item of items) item.images = listImages(byDraft.get(item.id) || [], item.updated_at);
+  return items;
 }
 
 const SHEET_PAGE = 500;

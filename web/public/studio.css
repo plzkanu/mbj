@@ -303,7 +303,7 @@ body.history-body main {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   gap: 12px;
-  align-items: center;
+  align-items: start;
   background: var(--paper);
   border: 1px solid var(--line);
   padding: 16px 18px;
@@ -313,6 +313,17 @@ body.history-body main {
 .find-item span, .find-item small { display: block; }
 .find-item span { color: var(--muted); margin-top: 4px; }
 .find-item small { color: var(--soft); font-size: 12px; margin-top: 6px; }
+.find-shots { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.find-shots img {
+  width: 72px;
+  height: 72px;
+  object-fit: cover;
+  background: var(--paper-deep);
+  border: 1px solid var(--line);
+}
+.find-shots span { color: var(--soft); font-size: 12px; }
+.sheet-cell.is-shots { width: 312px; }
+.sheet-cell .find-shots { margin-top: 0; }
 .find-list[hidden] { display: none; }
 
 .view-tabs { display: flex; gap: 6px; margin: 14px 0 0; }

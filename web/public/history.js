@@ -20,6 +20,26 @@ function factRow(label, value) {
   return row;
 }
 
+function shotStrip(images) {
+  const strip = document.createElement('div');
+  strip.className = 'find-shots';
+  if (!images?.length) {
+    const empty = document.createElement('span');
+    empty.textContent = '사진 없음';
+    strip.append(empty);
+    return strip;
+  }
+  for (const image of images) {
+    const thumb = document.createElement('img');
+    thumb.src = image.src;
+    thumb.alt = image.name || '';
+    thumb.title = image.name || '';
+    thumb.loading = 'lazy';
+    strip.append(thumb);
+  }
+  return strip;
+}
+
 function removeButton(item) {
   const remove = document.createElement('button');
   remove.type = 'button';
@@ -44,7 +64,7 @@ function paintSheet() {
     { label: '상품소개', size: 'long', value: item => item.intro },
     { label: '주요특징', size: 'long', value: item => item.features },
     { label: '사용방법', size: 'long', value: item => item.usage },
-    { label: '이미지', size: 'mid', value: item => (item.imageNames || []).join(', ') },
+    { label: '이미지', size: 'shots', value: item => shotStrip(item.images) },
     { label: '저장 일시', size: 'short', value: item => formatWhen(item.updated_at) },
     {
       label: '작업',
@@ -85,6 +105,7 @@ function paint(items, query) {
     link.href = `/?draft=${encodeURIComponent(item.id)}`;
     const title = document.createElement('strong');
     title.textContent = item.title || '이름 없는 상품';
+    const shots = shotStrip(item.images);
     const facts = document.createElement('dl');
     facts.className = 'fact-list';
     facts.append(
@@ -94,12 +115,11 @@ function paint(items, query) {
       factRow('재질', item.material),
       factRow('상품소개', item.intro),
       factRow('주요특징', item.features),
-      factRow('사용방법', item.usage),
-      factRow('이미지', (item.imageNames || []).join(', '))
+      factRow('사용방법', item.usage)
     );
     const when = document.createElement('small');
     when.textContent = formatWhen(item.updated_at);
-    link.append(title, facts, when);
+    link.append(title, shots, facts, when);
     row.append(link, removeButton(item));
     list.append(row);
   }
