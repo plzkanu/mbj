@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 // 문보장 상품상세 작업실. 정적 페이지를 제공하고, PNG가 필요할 때만 HTML을 이미지로 바꿉니다.
+import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
@@ -16,6 +17,7 @@ import {
   countDrafts,
   deleteDraft,
   exportDraftsXlsx,
+  exportWorksXlsx,
   moveDraftsToTrash,
   restoreDrafts,
   getDraft,
@@ -236,6 +238,48 @@ async function requireAdmin(req) {
   const user = currentUser(req);
   if (!(await isAdmin(user.id))) throw Object.assign(new Error('관리자만 쓸 수 있습니다.'), { status: 403 });
   return user;
+}
+
+const excelJobs = new Map();
+
+function beginExcelJob(userId, filePrefix, start) {
+  const now = Date.now();
+  for (const [id, job] of excelJobs) {
+    if (now - job.at > 15 * 60 * 1000 || (job.userId === userId && job.done)) excelJobs.delete(id);
+  }
+  for (const job of excelJobs.values()) {
+    if (job.userId === userId && !job.done) {
+      throw Object.assign(new Error('이미 엑셀 파일을 만들고 있습니다.'), { status: 409 });
+    }
+  }
+  const id = randomUUID();
+  const job = {
+    userId,
+    filePrefix,
+    percent: 0,
+    done: false,
+    error: '',
+    file: null,
+    count: 0,
+    photos: 0,
+    missed: 0,
+    at: now
+  };
+  excelJobs.set(id, job);
+  start(percent => { job.percent = percent; }).then(result => {
+    job.file = result.file;
+    job.count = result.count;
+    job.photos = result.photos;
+    job.missed = result.missed;
+    job.percent = 100;
+    job.done = true;
+    job.at = Date.now();
+  }).catch(error => {
+    job.error = error.status ? error.message : '엑셀 파일을 만들지 못했습니다.';
+    job.done = true;
+    job.at = Date.now();
+  });
+  return id;
 }
 
 function requireUser(req, res, url) {
@@ -513,6 +557,18 @@ const server = http.createServer(async (req, res) => {
       sendJson(res, 200, await listAllWorks(user.id, params.get('q') || '', params.get('user') || ''));
       return;
     }
+    if (req.method === 'POST' && url === '/api/works.xlsx') {
+      const user = await requireAdmin(req);
+      const body = await jsonBody(req);
+      const id = beginExcelJob(user.id, 'moonbojang-works', onProgress => exportWorksXlsx(
+        user.id,
+        String(body.q || ''),
+        String(body.user || ''),
+        { images: body.images !== false, onProgress }
+      ));
+      sendJson(res, 202, { id });
+      return;
+    }
     const historyId = url.match(/^\/api\/history\/([0-9a-f-]{36})$/i);
     if (req.method === 'GET' && url === '/api/history') {
       const user = currentUser(req);
@@ -531,10 +587,64 @@ const server = http.createServer(async (req, res) => {
       sendJson(res, 200, { items, counts });
       return;
     }
+    if (req.method === 'POST' && url === '/api/history.xlsx') {
+      const user = currentUser(req);
+      const body = await jsonBody(req);
+      const id = beginExcelJob(user.id, 'moonbojang-products', onProgress => exportDraftsXlsx(
+        user.id,
+        String(body.q || ''),
+        { images: body.images !== false, onProgress }
+      ));
+      sendJson(res, 202, { id });
+      return;
+    }
+    const excelJob = url.match(/^\/api\/(?:history|works)\.xlsx\/([0-9a-f-]{36})(\/file)?$/i);
+    if (req.method === 'GET' && excelJob) {
+      const user = currentUser(req);
+      const job = excelJobs.get(excelJob[1]);
+      if (!job || job.userId !== user.id) {
+        sendJson(res, 404, { error: '엑셀 작업을 찾지 못했습니다.' });
+        return;
+      }
+      if (!excelJob[2]) {
+        sendJson(res, 200, {
+          percent: job.percent,
+          done: job.done,
+          error: job.error,
+          count: job.done ? job.count : 0,
+          photos: job.photos,
+          missed: job.missed
+        });
+        return;
+      }
+      if (!job.done || !job.file) {
+        sendJson(res, 409, { error: job.error || '엑셀 파일을 아직 만들고 있습니다.' });
+        return;
+      }
+      const file = job.file;
+      const count = job.count;
+      const photos = job.photos;
+      const missed = job.missed;
+      excelJobs.delete(excelJob[1]);
+      const day = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Seoul' }).format(new Date()).replace(/-/g, '');
+      const prefix = job.filePrefix || 'moonbojang-products';
+      send(res, 200, file, {
+        'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        'Content-Disposition': `attachment; filename="${prefix}-${day}.xlsx"`,
+        'Content-Length': String(file.length),
+        'Cache-Control': 'no-store',
+        'X-Row-Count': String(count),
+        'X-Photo-Count': String(photos),
+        'X-Photo-Missed': String(missed)
+      });
+      return;
+    }
     if (req.method === 'GET' && url === '/api/history.xlsx') {
       const user = currentUser(req);
-      const query = new URL(req.url, 'http://local').searchParams.get('q') || '';
-      const { file, count, photos, missed } = await exportDraftsXlsx(user.id, query);
+      const params = new URL(req.url, 'http://local').searchParams;
+      const query = params.get('q') || '';
+      const images = params.get('images') !== '0';
+      const { file, count, photos, missed } = await exportDraftsXlsx(user.id, query, { images });
       if (!file) {
         sendJson(res, 200, { count: 0 });
         return;

@@ -193,6 +193,7 @@ function paintTools() {
   $('restore-selected').hidden = !(table && trash);
   $('purge-selected').hidden = !(table && trash);
   $('download-sheet').hidden = trash;
+  $('excel-mode').hidden = trash;
   $('save-folder').hidden = trash;
 }
 
@@ -448,28 +449,70 @@ async function purgeItems(ids, title) {
   }
 }
 
-// 지금 찾은 말에 맞는 작업을 모두 엑셀 한 파일로 받습니다. 대표사진과 추가사진이 사진 그대로 칸에 들어갑니다.
+let excelImages = true;
+
+function setExcelImages(images) {
+  excelImages = images;
+  $('excel-with').setAttribute('aria-pressed', String(images));
+  $('excel-plain').setAttribute('aria-pressed', String(!images));
+}
+
+function showExcelProgress(percent, images) {
+  $('excel-progress').hidden = false;
+  $('excel-label').textContent = images ? '사진 포함' : '사진 없음';
+  $('excel-bar').value = percent;
+  $('excel-percent').textContent = `${percent}%`;
+}
+
+// 지금 찾은 말에 맞는 작업을 엑셀 한 파일로 받습니다. 사진 포함을 고르면 대표사진과 추가사진이 칸에 들어갑니다.
 async function downloadSheet() {
   const note = $('find-note');
   const button = $('download-sheet');
   const query = $('find-query').value.trim();
+  const images = excelImages;
   button.disabled = true;
-  note.textContent = '엑셀 파일을 만들고 있습니다. 사진이 많으면 조금 걸립니다.';
+  $('excel-with').disabled = true;
+  $('excel-plain').disabled = true;
+  showExcelProgress(0, images);
+  note.textContent = images ? '사진을 넣어 엑셀 파일을 만들고 있습니다.' : '사진 없이 엑셀 파일을 만들고 있습니다.';
   try {
-    const response = await fetch(`/api/history.xlsx?q=${encodeURIComponent(query)}`);
+    const started = await fetch('/api/history.xlsx', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ q: query, images })
+    });
+    const startData = await started.json().catch(() => ({}));
+    if (started.status === 401) {
+      location.href = '/login';
+      return;
+    }
+    if (!started.ok) throw new Error(startData.error || '엑셀 파일을 만들지 못했습니다.');
+    let job = startData;
+    while (!job.done) {
+      await new Promise(resolve => setTimeout(resolve, 400));
+      const status = await fetch(`/api/history.xlsx/${startData.id}`);
+      job = await status.json().catch(() => ({}));
+      if (status.status === 401) {
+        location.href = '/login';
+        return;
+      }
+      if (!status.ok) throw new Error(job.error || '엑셀 파일을 만들지 못했습니다.');
+      showExcelProgress(Number(job.percent) || 0, images);
+      if (job.error) throw new Error(job.error);
+    }
+    showExcelProgress(100, images);
+    if (!job.count) {
+      note.textContent = query ? `「${query}」에 맞는 작업이 없어 엑셀 파일을 만들지 않았습니다.` : '저장된 작업이 없어 엑셀 파일을 만들지 않았습니다.';
+      return;
+    }
+    const response = await fetch(`/api/history.xlsx/${startData.id}/file`);
     if (response.status === 401) {
       location.href = '/login';
       return;
     }
     if (!response.ok) {
       const data = await response.json().catch(() => ({}));
-      note.textContent = data.error || '엑셀 파일을 만들지 못했습니다.';
-      return;
-    }
-    const count = Number(response.headers.get('X-Row-Count')) || 0;
-    if (!count) {
-      note.textContent = query ? `「${query}」에 맞는 작업이 없어 엑셀 파일을 만들지 않았습니다.` : '저장된 작업이 없어 엑셀 파일을 만들지 않았습니다.';
-      return;
+      throw new Error(data.error || '엑셀 파일을 받지 못했습니다.');
     }
     const name = /filename="([^"]+)"/.exec(response.headers.get('Content-Disposition') || '')?.[1] || 'moonbojang-products.xlsx';
     const link = document.createElement('a');
@@ -479,13 +522,21 @@ async function downloadSheet() {
     setTimeout(() => URL.revokeObjectURL(link.href), 1500);
     const photos = Number(response.headers.get('X-Photo-Count')) || 0;
     const missed = Number(response.headers.get('X-Photo-Missed')) || 0;
-    const parts = [`작업 ${count}건을 ${name}로 받았습니다. 사진 ${photos}장을 넣었습니다.`];
-    if (missed) parts.push(`사진 ${missed}장은 형식이나 용량 때문에 넣지 못했습니다. 찾을 내용을 좁혀 다시 받아 보세요.`);
+    const count = Number(response.headers.get('X-Row-Count')) || job.count;
+    const parts = [images
+      ? `작업 ${count}건을 ${name}로 받았습니다. 사진 ${photos}장을 넣었습니다.`
+      : `작업 ${count}건을 사진 없이 ${name}로 받았습니다.`];
+    if (images && missed) parts.push(`사진 ${missed}장은 형식이나 용량 때문에 넣지 못했습니다. 찾을 내용을 좁혀 다시 받아 보세요.`);
     note.textContent = parts.join(' ');
-  } catch {
-    note.textContent = '엑셀 요청에 실패했습니다. 서버가 켜져 있는지 확인해 주세요.';
+  } catch (error) {
+    note.textContent = error instanceof TypeError
+      ? '엑셀 요청에 실패했습니다. 서버가 켜져 있는지 확인해 주세요.'
+      : (error.message || '엑셀 파일을 만들지 못했습니다.');
   } finally {
     button.disabled = false;
+    $('excel-with').disabled = false;
+    $('excel-plain').disabled = false;
+    $('excel-progress').hidden = true;
   }
 }
 
@@ -575,6 +626,8 @@ setupViewTabs($('view-tabs'), next => {
   paintTools();
   paintSheet();
 });
+$('excel-with').addEventListener('click', () => setExcelImages(true));
+$('excel-plain').addEventListener('click', () => setExcelImages(false));
 $('download-sheet').addEventListener('click', downloadSheet);
 $('save-folder').addEventListener('click', () => saveAll());
 function showPlace(next) {

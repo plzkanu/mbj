@@ -550,68 +550,66 @@ async function inBatches(list, size, work) {
   }
 }
 
-// 찾은 작업 전체를 엑셀 파일로 만들고, 대표사진과 추가사진을 사진 그대로 칸에 넣습니다.
-export async function exportDraftsXlsx(userId, rawQuery = '') {
-  const supabase = client();
-  const items = (await collectRows(supabase, userId, rawQuery, { limit: SHEET_MAX, trash: false })).map(row => draftItem(row, userId));
-  if (!items.length) return { file: null, count: 0, photos: 0, missed: 0 };
-
-  // 용량이 모자랄 때 대표사진이 먼저 들어가도록 대표사진을 모두 받은 뒤 추가사진을 받습니다.
-  const stored = await storedPhotoRows(supabase, userId);
-  const sharedIds = items.filter(item => item.owner !== userId).map(item => item.id);
-  if (sharedIds.length) {
-    const extra = await photosForDrafts(supabase, sharedIds);
-    for (const [id, rows] of extra) stored.set(id, rows);
-  }
-  const jobs = [];
+async function downloadSheetPhotos(supabase, items, stored, report) {
+  const photos = new Map();
   let missed = 0;
+  const jobs = [];
   for (const item of items) {
     const rows = stored.get(item.id) || [];
     missed += Math.max(0, item.imageNames.length - rows.length);
     rows.forEach((row, slot) => jobs.push({ item, row, slot }));
   }
   jobs.sort((a, b) => Math.min(a.slot, 1) - Math.min(b.slot, 1));
-
-  const photos = new Map();
   let budget = SHEET_IMAGE_BYTES;
+  let finished = 0;
   await inBatches(jobs, 6, async ({ item, row, slot }) => {
-    const extension = SHEET_IMAGE_EXT[row.mime_type];
-    if (!extension || budget <= 0) {
-      missed += 1;
-      return;
+    try {
+      const extension = SHEET_IMAGE_EXT[row.mime_type];
+      if (!extension || budget <= 0) {
+        missed += 1;
+        return;
+      }
+      const downloaded = await supabase.storage.from(BUCKET).download(row.storage_path);
+      if (downloaded.error) {
+        missed += 1;
+        return;
+      }
+      const buffer = Buffer.from(await downloaded.data.arrayBuffer());
+      if (buffer.length > budget) {
+        missed += 1;
+        return;
+      }
+      budget -= buffer.length;
+      photos.set(`${item.id}:${slot}`, { buffer, extension, size: imageSize(buffer, row.mime_type) });
+    } finally {
+      finished += 1;
+      report(jobs.length ? 8 + (finished / jobs.length) * 80 : 88);
     }
-    const downloaded = await supabase.storage.from(BUCKET).download(row.storage_path);
-    if (downloaded.error) {
-      missed += 1;
-      return;
-    }
-    const buffer = Buffer.from(await downloaded.data.arrayBuffer());
-    if (buffer.length > budget) {
-      missed += 1;
-      return;
-    }
-    budget -= buffer.length;
-    photos.set(`${item.id}:${slot}`, { buffer, extension, size: imageSize(buffer, row.mime_type) });
   });
+  return { photos, missed };
+}
 
+async function productWorkbook(items, photos, images, leading = []) {
   let extraCount = 0;
-  for (const key of photos.keys()) extraCount = Math.max(extraCount, Number(key.split(':')[1]));
+  if (images) {
+    for (const key of photos.keys()) extraCount = Math.max(extraCount, Number(key.split(':')[1]));
+  }
   const columns = [
-    ...SHEET_HEAD,
-    ...Array.from({ length: extraCount }, (_, at) => [`추가사진 ${at + 1}`, `photo${at + 1}`, 15]),
+    ...leading,
+    ...(images ? SHEET_HEAD : SHEET_HEAD.filter(([, key]) => key !== 'photo0')),
+    ...(images ? Array.from({ length: extraCount }, (_, at) => [`추가사진 ${at + 1}`, `photo${at + 1}`, 15]) : []),
     ...SHEET_TAIL
   ];
-
   const { default: ExcelJS } = await import('exceljs');
   const book = new ExcelJS.Workbook();
   const sheet = book.addWorksheet('상품', { views: [{ state: 'frozen', ySplit: 1 }] });
   sheet.columns = columns.map(([header, key, width]) => ({ header, key, width }));
   sheet.getRow(1).font = { bold: true };
   sheet.getRow(1).alignment = { vertical: 'middle' };
-
   items.forEach((item, index) => {
     const row = sheet.addRow({ ...item, saved: seoulTime(item.updated_at) });
     row.alignment = { vertical: 'top', wrapText: true };
+    if (!images) return;
     for (let slot = 0; slot <= extraCount; slot += 1) {
       const photo = photos.get(`${item.id}:${slot}`);
       if (!photo) continue;
@@ -631,8 +629,83 @@ export async function exportDraftsXlsx(userId, rawQuery = '') {
       });
     }
   });
+  return Buffer.from(await book.xlsx.writeBuffer());
+}
 
-  const file = Buffer.from(await book.xlsx.writeBuffer());
+// 찾은 작업 전체를 엑셀 파일로 만듭니다. images가 꺼지면 사진 칸과 사진 파일을 넣지 않습니다.
+export async function exportDraftsXlsx(userId, rawQuery = '', { images = true, onProgress = () => {} } = {}) {
+  const report = percent => onProgress(Math.max(0, Math.min(100, Math.round(percent))));
+  report(2);
+  const supabase = client();
+  const items = (await collectRows(supabase, userId, rawQuery, { limit: SHEET_MAX, trash: false })).map(row => draftItem(row, userId));
+  if (!items.length) {
+    report(100);
+    return { file: null, count: 0, photos: 0, missed: 0 };
+  }
+  report(8);
+
+  let photos = new Map();
+  let missed = 0;
+  if (images) {
+    // 용량이 모자랄 때 대표사진이 먼저 들어가도록 대표사진을 모두 받은 뒤 추가사진을 받습니다.
+    const stored = await storedPhotoRows(supabase, userId);
+    const sharedIds = items.filter(item => item.owner !== userId).map(item => item.id);
+    if (sharedIds.length) {
+      const extra = await photosForDrafts(supabase, sharedIds);
+      for (const [id, rows] of extra) stored.set(id, rows);
+    }
+    ({ photos, missed } = await downloadSheetPhotos(supabase, items, stored, report));
+  }
+
+  report(90);
+  const file = await productWorkbook(items, photos, images);
+  report(100);
+  return { file, count: items.length, photos: photos.size, missed };
+}
+
+const WORKS_LEAD = [
+  ['작성자', 'author', 22],
+  ['상태', 'state', 10]
+];
+
+// 관리자가 상품 작성 보기에서 고른 사용자와 검색에 맞는 작업을 엑셀로 만듭니다.
+export async function exportWorksXlsx(viewerId, rawQuery = '', ownerId = '', { images = true, onProgress = () => {} } = {}) {
+  const report = percent => onProgress(Math.max(0, Math.min(100, Math.round(percent))));
+  report(2);
+  const supabase = client();
+  if (!(await viewerIsAdmin(supabase, viewerId))) {
+    throw Object.assign(new Error('관리자만 쓸 수 있습니다.'), { status: 403 });
+  }
+  const owner = String(ownerId || '').trim().toLowerCase();
+  if (owner && !ACCOUNT_ID.test(owner)) throw Object.assign(new Error('사용자를 다시 골라 주세요.'), { status: 400 });
+  const { data, error } = await draftSearch(supabase, rawQuery)
+    .filter('input->>kind', 'is', null)
+    .filter('input->>deletedAt', 'is', null)
+    .limit(SHEET_MAX);
+  if (error) fail(error);
+  const names = new Map((await listColleagueNames()).map(account => [account.id, account.name]));
+  const items = (owner ? (data || []).filter(row => row.user_id === owner) : (data || [])).map(row => {
+    const item = draftItem(row, viewerId);
+    const called = names.get(item.owner) || '';
+    item.author = called ? `${called} (${item.owner})` : item.owner;
+    item.state = item.completed ? '완료' : '진행';
+    return item;
+  });
+  if (!items.length) {
+    report(100);
+    return { file: null, count: 0, photos: 0, missed: 0 };
+  }
+  report(8);
+
+  let photos = new Map();
+  let missed = 0;
+  if (images) {
+    const stored = await photosForDrafts(supabase, items.map(item => item.id));
+    ({ photos, missed } = await downloadSheetPhotos(supabase, items, stored, report));
+  }
+  report(90);
+  const file = await productWorkbook(items, photos, images, WORKS_LEAD);
+  report(100);
   return { file, count: items.length, photos: photos.size, missed };
 }
 

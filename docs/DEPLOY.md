@@ -68,7 +68,7 @@ Cursor 터미널에서 `D:\dev\mbj` 폴더를 연 뒤:
 
 ```bash
 git add .
-git commit -m "작업실 수정"
+git commit -m "2차 반영"
 git push origin master
 ```
 
