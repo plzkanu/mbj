@@ -7,7 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { launchBrowser } from '../lib/browser.mjs';
-import { fetchProductPage, fetchRemoteImage, inspectProductPage } from '../lib/fetch-product.mjs';
+import { fetchProductPage, fetchRemoteImage, learnFromSite } from '../lib/fetch-product.mjs';
 import { hostOf, siteProfile } from '../lib/site-profiles.mjs';
 import { applyHouseStyle, isStyleConfigured } from '../lib/house-style.mjs';
 import { fieldsToKorean } from '../lib/translate.mjs';
@@ -519,7 +519,7 @@ const server = http.createServer(async (req, res) => {
         sendJson(res, 400, { error: '상품 페이지 주소를 입력해 주세요.' });
         return;
       }
-      const inspected = await inspectProductPage({
+      const inspected = await learnFromSite({
         url: pageUrl,
         openBrowser: async () => {
           if (!(await pngAvailable())) return null;

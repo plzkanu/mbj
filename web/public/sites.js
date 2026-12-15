@@ -212,7 +212,9 @@ async function learnOne(entry, signal) {
   }));
   if (!preview) return null;
   if (!preview.host) return { title: entry.url, detail: '사이트 이름을 읽지 못했습니다.', saved: false };
-  const fields = specsFromPage(preview.choices, preview.product);
+  const fields = preview.fields && typeof preview.fields === 'object'
+    ? preview.fields
+    : specsFromPage(preview.choices, preview.product);
   const names = Object.keys(fields).map(fieldName);
   const saved = await readJson(await fetch('/api/sites', {
     method: 'POST',
@@ -221,7 +223,9 @@ async function learnOne(entry, signal) {
     signal
   }));
   if (!saved) return null;
-  const place = names.length ? `${names.join(', ')} 위치를 기억했습니다.` : '상품 정보 위치는 이 페이지에서 정하지 못했습니다.';
+  const place = names.length
+    ? `${preview.followed ? '상품 페이지를 찾아 ' : ''}${names.join(', ')} 위치를 기억했습니다.`
+    : '상품 정보 위치를 정하지 못했습니다. 상품 페이지 주소를 넣어 주세요.';
   return { title: `${entry.brand} · ${saved.profile.host}`, detail: `${entry.brand} 브랜드를 기억했습니다. ${place}`, saved: true };
 }
 

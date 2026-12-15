@@ -76,22 +76,21 @@ export function cleanBrand(value) {
   return brand;
 }
 
-export async function saveSiteProfile(userId, { sampleUrl, fields, note, brand: rawBrand }) {
+export async function saveSiteProfile(userId, { sampleUrl, fields, note, brand: rawBrand, replaceFields = false }) {
   const host = hostOf(sampleUrl);
   if (!host) throw Object.assign(new Error('상품 페이지 주소에서 사이트 이름을 읽지 못했습니다.'), { status: 400 });
   const brand = cleanBrand(rawBrand);
   if (!brand) throw Object.assign(new Error('브랜드를 주소 앞에 적어 주세요.'), { status: 400 });
   const cleaned = cleanFields(fields);
   const existing = (await profileRows()).find(row => row.input?.host === host);
-  const keptFields = Object.keys(cleaned).length
-    ? cleaned
-    : (existing?.input?.fields && typeof existing.input.fields === 'object' ? existing.input.fields : {});
+  const previousFields = existing?.input?.fields && typeof existing.input.fields === 'object' ? existing.input.fields : {};
+  const keptFields = Object.keys(cleaned).length ? cleaned : (replaceFields ? {} : previousFields);
   const input = {
     kind: KIND,
     host,
     brand,
     sampleUrl: String(sampleUrl || '').slice(0, 2000),
-    note: String(note || '').replace(/\s+/g, ' ').trim().slice(0, 200),
+    note: (note === undefined ? String(existing?.input?.note || '') : String(note || '')).replace(/\s+/g, ' ').trim().slice(0, 200),
     fields: keptFields,
     updatedBy: userId
   };
