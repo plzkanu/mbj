@@ -1,4 +1,5 @@
 import { folderSavedText, pickFolderOnce, saveImageGroups } from '/save-folder.js';
+import { bindStyleForm, restyleFields } from '/style-form.js';
 import { buildSheet, externalLink, setupViewTabs } from '/sheet-view.js';
 
 const $ = id => document.getElementById(id);
@@ -552,6 +553,34 @@ function openEdit(item) {
 }
 
 $('edit-cancel').addEventListener('click', () => $('edit-dialog').close());
+$('edit-style').addEventListener('click', async () => {
+  const button = $('edit-style');
+  button.disabled = true;
+  $('edit-note').textContent = '저장한 글 스타일로 다시 쓰고 있습니다.';
+  try {
+    const data = await restyleFields({
+      name: $('edit-name').value,
+      size: $('edit-size').value,
+      material: $('edit-material').value,
+      intro: $('edit-intro').value,
+      features: $('edit-features').value,
+      usage: $('edit-usage').value
+    });
+    if (!data) return;
+    $('edit-size').value = data.size || '';
+    $('edit-material').value = data.material || '';
+    $('edit-intro').value = data.intro || '';
+    $('edit-features').value = data.features || '';
+    $('edit-usage').value = data.usage || '';
+    const parts = [...(data.notes || [])];
+    parts.push('화면의 글을 바꿨습니다. 저장을 눌러야 내 작업에 남습니다.');
+    $('edit-note').textContent = parts.join(' ');
+  } catch (error) {
+    $('edit-note').textContent = error.message || '글 스타일로 다시 쓰지 못했습니다.';
+  } finally {
+    button.disabled = false;
+  }
+});
 $('edit-form').addEventListener('submit', async event => {
   event.preventDefault();
   const id = editingId;
@@ -662,3 +691,4 @@ Promise.all([
     people = data.items || [];
   }).catch(() => {})
 ]).finally(() => search(''));
+bindStyleForm();

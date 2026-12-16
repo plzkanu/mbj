@@ -37,6 +37,20 @@
       <button type="button" role="tab" id="show-trash" aria-selected="false">휴지통</button>
     </div>
     <p class="hint" id="find-note">상품코드, 브랜드, 제품명, 재질, 특징, 사이트 주소 일부로 찾습니다. 직접 저장한 작업과, 계정에서 나에게 공유한 사람의 작업이 보입니다.</p>
+    <details class="style-box">
+      <summary>글 스타일</summary>
+      <p class="hint">가져온 상품소개, 주요특징, 사용방법을 이 말투로 다시 씁니다. 페이지에 없는 내용은 보태지 않습니다. 비우면 기본 문보장 말투를 씁니다. 모든 계정이 같은 스타일을 씁니다.</p>
+      <form id="style-form" class="style-form">
+        <label>원하는 말투
+          <textarea id="style-voice" maxlength="1500" rows="4" placeholder="예: 제목 줄 없이 본문만 씁니다. 문장은 짧게 끊고, 소재와 쓰임을 먼저 말합니다."></textarea>
+        </label>
+        <label>이렇게 쓴 글의 예
+          <textarea id="style-example" maxlength="3000" rows="5" placeholder="원하는 문장을 그대로 붙여 넣으면 그 문장 결만 따릅니다."></textarea>
+        </label>
+        <p class="hint" id="style-note" role="status"></p>
+        <button type="submit" class="primary">스타일 저장</button>
+      </form>
+    </details>
     <form id="find" class="find-bar" role="search">
       <input id="find-query" type="search" maxlength="120" placeholder="상품코드, 브랜드, 제품명, 재질, 특징, 사이트 주소" aria-label="찾을 내용">
       <button type="submit" class="primary">찾기</button>
@@ -81,6 +95,7 @@
         <label>페이지 주소 <input id="edit-url" name="url" type="text" maxlength="2000" autocomplete="off" placeholder="https://" spellcheck="false"></label>
       </div>
       <div class="actions">
+        <button type="button" class="ghost" id="edit-style">이 스타일로 다시 쓰기</button>
         <button type="submit" class="primary">저장</button>
         <button type="button" class="ghost" id="edit-cancel">취소</button>
       </div>

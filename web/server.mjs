@@ -10,6 +10,7 @@ import { launchBrowser } from '../lib/browser.mjs';
 import { fetchProductPage, fetchRemoteImage, learnFromSite } from '../lib/fetch-product.mjs';
 import { hostOf, siteProfile } from '../lib/site-profiles.mjs';
 import { applyHouseStyle, isStyleConfigured } from '../lib/house-style.mjs';
+import { readHouseStyle, restyleCopy, saveHouseStyle } from './style-store.mjs';
 import { fieldsToKorean } from '../lib/translate.mjs';
 import { BULK_MAX_BYTES, BULK_MAX_ROWS, bulkTemplate, readBulkFile, readBulkText } from './bulk.mjs';
 import { loadEnv } from './env.mjs';
@@ -349,6 +350,10 @@ const server = http.createServer(async (req, res) => {
       serveFile(res, path.join(PUBLIC_DIR, 'studio.js'));
       return;
     }
+    if (req.method === 'GET' && url === '/style-form.js') {
+      serveFile(res, path.join(PUBLIC_DIR, 'style-form.js'));
+      return;
+    }
     if (req.method === 'GET' && url === '/topbar.js') {
       serveFile(res, path.join(PUBLIC_DIR, 'topbar.js'));
       return;
@@ -504,6 +509,20 @@ const server = http.createServer(async (req, res) => {
         style: isStyleConfigured(),
         historyError: getSupabaseConfigError()
       });
+      return;
+    }
+    if (req.method === 'GET' && url === '/api/style') {
+      sendJson(res, 200, await readHouseStyle());
+      return;
+    }
+    if (req.method === 'PUT' && url === '/api/style') {
+      const user = currentUser(req);
+      sendJson(res, 200, await saveHouseStyle(user.id, await jsonBody(req)));
+      return;
+    }
+    if (req.method === 'POST' && url === '/api/style/apply') {
+      const user = currentUser(req);
+      sendJson(res, 200, await restyleCopy(user.id, await jsonBody(req)));
       return;
     }
     if (req.method === 'GET' && url === '/api/sites') {
@@ -765,8 +784,8 @@ const server = http.createServer(async (req, res) => {
           return getBrowser();
         }
       });
-      // 제품명은 페이지에 적힌 그대로 둡니다. 글은 문보장 말투로 다듬고, 다듬지 않은 영어·일본어 항목은 한글로 옮긴 뒤에만 저장합니다.
-      const styled = await applyHouseStyle(product);
+      // 제품명은 페이지에 적힌 그대로 둡니다. 글은 저장한 말투로 다듬고, 다듬지 않은 영어·일본어 항목은 한글로 옮긴 뒤에만 저장합니다.
+      const styled = await applyHouseStyle(product, await readHouseStyle());
       const translated = await fieldsToKorean(product, ['size', 'material', 'intro', 'features', 'usage']);
       product.styled = styled.applied;
       product.styleNotes = styled.notes;

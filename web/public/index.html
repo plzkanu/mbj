@@ -38,6 +38,20 @@
       <button type="button" class="ghost" id="choose-folder">사진 폴더 고르기</button>
     </div>
     <p class="hint" id="page-note" role="status"></p>
+    <details class="style-box" open>
+      <summary>글 스타일</summary>
+      <p class="hint">가져온 상품소개, 주요특징, 사용방법을 이 말투로 다시 씁니다. 페이지에 없는 내용은 보태지 않습니다. 비우면 기본 문보장 말투를 씁니다. 모든 계정이 같은 스타일을 씁니다.</p>
+      <form id="style-form" class="style-form">
+        <label>원하는 말투
+          <textarea id="style-voice" maxlength="1500" rows="4" placeholder="예: 제목 줄 없이 본문만 씁니다. 문장은 짧게 끊고, 소재와 쓰임을 먼저 말합니다."></textarea>
+        </label>
+        <label>이렇게 쓴 글의 예
+          <textarea id="style-example" maxlength="3000" rows="5" placeholder="원하는 문장을 그대로 붙여 넣으면 그 문장 결만 따릅니다."></textarea>
+        </label>
+        <p class="hint" id="style-note" role="status"></p>
+        <button type="submit" class="primary">스타일 저장</button>
+      </form>
+    </details>
     <section class="bulk" aria-labelledby="bulk-title">
       <h3 id="bulk-title">일괄 업로드</h3>
       <p class="hint">양식에 상품코드와 페이지 주소를 한 줄씩 적어 올리면 차례로 가져와 내 작업에 저장합니다. 한 번에 100행까지 올릴 수 있습니다.</p>

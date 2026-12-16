@@ -130,7 +130,7 @@ function searchTerm(value) {
 const ACCOUNT_ID = /^[a-z][a-z0-9_-]{2,19}$/;
 
 const SHARE_KIND = 'account-share';
-const HIDDEN_KINDS = new Set(['account-share', 'site-profile']);
+const HIDDEN_KINDS = new Set(['account-share', 'site-profile', 'house-style']);
 
 function viewerIds(input) {
   const raw = Array.isArray(input?.viewers) ? input.viewers : [];
@@ -830,6 +830,33 @@ export async function updateDraftFields(userId, id, fields) {
   const updated = await supabase
     .from('mb_detail_drafts')
     .update({ title, input, updated_at: now })
+    .eq('id', id)
+    .eq('user_id', data.user_id)
+    .select('id, user_id, title, updated_at, input, copy')
+    .single();
+  if (updated.error) fail(updated.error);
+  return draftItem(updated.data, userId);
+}
+
+const STYLE_KEYS = ['size', 'material', 'intro', 'features', 'usage'];
+
+// 상품소개, 주요특징, 사용방법, 사이즈, 재질만 바꿉니다. 사진과 그 밖의 기록은 그대로 둡니다.
+export async function replaceStyleFields(userId, id, fields) {
+  const supabase = client();
+  const data = await draftRow(supabase, id);
+  const owners = await ownersSharingWith(supabase, userId);
+  if (!canRead(data, userId, owners) || HIDDEN_KINDS.has(data.input?.kind)) {
+    throw Object.assign(new Error('작성 이력을 찾지 못했습니다.'), { status: 404 });
+  }
+  const input = { ...(data.input || {}) };
+  const incoming = fields && typeof fields === 'object' ? fields : {};
+  for (const key of STYLE_KEYS) {
+    const spec = TEXT_LIMITS.find(row => row[0] === key);
+    input[key] = boundedText(incoming[key], spec[1], spec[2]);
+  }
+  const updated = await supabase
+    .from('mb_detail_drafts')
+    .update({ input, updated_at: new Date().toISOString() })
     .eq('id', id)
     .eq('user_id', data.user_id)
     .select('id, user_id, title, updated_at, input, copy')

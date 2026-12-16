@@ -1,5 +1,6 @@
 import { allShapes } from '/lib/brand.mjs';
 import { chooseImageFolder, currentFolderName, ensureImageFolder, folderSavedText, restoreImageFolder, saveImageGroups } from '/save-folder.js';
+import { bindStyleForm, restyleFields } from '/style-form.js';
 import { buildSheet, externalLink, photoLink, setupViewTabs } from '/sheet-view.js';
 
 const $ = id => document.getElementById(id);
@@ -118,6 +119,17 @@ function paintResult(row, product) {
   facts.append(externalFact(product.url));
   for (const [label, key] of FACTS.slice(3)) facts.append(factRow(label, product[key]));
   box.append(facts);
+  if (['intro', 'features', 'usage'].some(key => String(product[key] || '').trim())) {
+    const restyle = document.createElement('button');
+    restyle.type = 'button';
+    restyle.className = 'ghost';
+    restyle.textContent = '이 스타일로 다시 쓰기';
+    const restyleNote = document.createElement('p');
+    restyleNote.className = 'hint source-note';
+    restyleNote.setAttribute('role', 'status');
+    restyle.addEventListener('click', () => rewriteRow(row, restyle, restyleNote));
+    box.append(restyle, restyleNote);
+  }
   const images = product.images || [];
   if (images.length) {
     const list = document.createElement('ul');
@@ -155,6 +167,43 @@ function paintResult(row, product) {
   }
   box.hidden = false;
   paintSheet();
+}
+
+async function rewriteRow(row, button, note) {
+  const product = row.product;
+  if (!product) return;
+  button.disabled = true;
+  note.textContent = '저장한 글 스타일로 다시 쓰고 있습니다.';
+  try {
+    const data = await restyleFields({
+      draftId: row.dataset.draftId || '',
+      name: product.name,
+      size: product.size,
+      material: product.material,
+      intro: product.intro,
+      features: product.features,
+      usage: product.usage
+    });
+    if (!data) {
+      button.disabled = false;
+      return;
+    }
+    product.size = data.size || '';
+    product.material = data.material || '';
+    product.intro = data.intro || '';
+    product.features = data.features || '';
+    product.usage = data.usage || '';
+    paintResult(row, product);
+    const parts = [...(data.notes || [])];
+    if (data.item) parts.push('내 작업의 글도 이 말투로 바꿔 두었습니다.');
+    else if (row.dataset.draftId) parts.push('화면의 글은 바꿨지만 내 작업에는 저장하지 못했습니다.');
+    else parts.push('화면의 글만 바꿨습니다. 내 작업에 저장된 글은 그대로입니다.');
+    const next = row.querySelector('.source-result .source-note');
+    if (next) next.textContent = parts.join(' ');
+  } catch (error) {
+    note.textContent = error.message || '글 스타일로 다시 쓰지 못했습니다.';
+    button.disabled = false;
+  }
 }
 
 // 한 줄을 가져옵니다. 저장까지 됐으면 'saved', 가져왔지만 저장하지 못했으면 'unsaved', 가져오지 못했으면 'failed',
@@ -487,6 +536,7 @@ async function boot() {
     }
   });
   paintFolder(await restoreImageFolder());
+  bindStyleForm();
   $('bulk-start').addEventListener('click', startBulk);
   $('bulk-stop').addEventListener('click', () => {
     if (!bulkRun) return;

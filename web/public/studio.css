@@ -628,6 +628,13 @@ button.ghost.is-on { background: transparent; color: var(--ink); border-bottom: 
   box-sizing: border-box;
 }
 
+.style-box { margin: 8px 0 18px; }
+.style-box summary { cursor: pointer; font-size: 15px; }
+.style-box .hint { margin: 8px 0; }
+.style-form { display: grid; gap: 10px; max-width: 640px; }
+.style-form label { display: grid; gap: 4px; font-size: 13px; color: var(--muted); }
+.style-form textarea { min-height: 88px; font-size: 14px; }
+.style-form .hint:empty { display: none; }
 .bulk { margin-top: 22px; padding: 8px 0 6px; background: transparent; border: 0; border-top: 1px solid var(--line); }
 .bulk h3 { margin: 0 0 6px; }
 .bulk .hint { margin: 0 0 10px; }
