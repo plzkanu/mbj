@@ -3,6 +3,7 @@ const FIELDS = [
   ['code', '상품코드'],
   ['size', '사이즈'],
   ['material', '재질'],
+  ['origin', '제조국'],
   ['intro', '상품소개'],
   ['features', '주요특징'],
   ['usage', '사용방법']

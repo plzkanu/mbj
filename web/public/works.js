@@ -128,6 +128,7 @@ function paint(items) {
       factRow('제품명', item.name),
       factRow('사이즈', item.size),
       factRow('재질', item.material),
+      factRow('제조국', item.origin),
       factRow('상품소개', item.intro),
       factRow('주요특징', item.features),
       factRow('사용방법', item.usage)

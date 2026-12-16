@@ -243,6 +243,7 @@ function paintSheet() {
     { label: '제품명', size: 'mid', value: item => item.name },
     { label: '사이즈', size: 'mid', value: item => item.size },
     { label: '재질', size: 'mid', value: item => item.material },
+    { label: '제조국', size: 'mid', value: item => item.origin },
     { label: '상품소개', size: 'long', value: item => item.intro },
     { label: '주요특징', size: 'long', value: item => item.features },
     { label: '사용방법', size: 'long', value: item => item.usage },
@@ -308,6 +309,7 @@ function paint(items, query) {
       factRow('제품명', item.name),
       factRow('사이즈', item.size),
       factRow('재질', item.material),
+      factRow('제조국', item.origin),
       factRow('상품소개', item.intro),
       factRow('주요특징', item.features),
       factRow('사용방법', item.usage)
@@ -541,7 +543,7 @@ async function downloadSheet() {
   }
 }
 
-const EDIT_FIELDS = ['code', 'brand', 'name', 'size', 'material', 'intro', 'features', 'usage', 'url'];
+const EDIT_FIELDS = ['code', 'brand', 'name', 'size', 'material', 'origin', 'intro', 'features', 'usage', 'url'];
 let editingId = '';
 
 function openEdit(item) {
@@ -562,6 +564,7 @@ $('edit-style').addEventListener('click', async () => {
       name: $('edit-name').value,
       size: $('edit-size').value,
       material: $('edit-material').value,
+      origin: $('edit-origin').value,
       intro: $('edit-intro').value,
       features: $('edit-features').value,
       usage: $('edit-usage').value
@@ -569,6 +572,7 @@ $('edit-style').addEventListener('click', async () => {
     if (!data) return;
     $('edit-size').value = data.size || '';
     $('edit-material').value = data.material || '';
+    $('edit-origin').value = data.origin || '';
     $('edit-intro').value = data.intro || '';
     $('edit-features').value = data.features || '';
     $('edit-usage').value = data.usage || '';

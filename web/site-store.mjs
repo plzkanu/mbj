@@ -10,7 +10,7 @@ import {
 
 const OWNER = 'site-profiles';
 const KIND = 'site-profile';
-const FIELDS = ['name', 'code', 'size', 'material', 'intro', 'features', 'usage'];
+const FIELDS = ['name', 'code', 'size', 'material', 'origin', 'intro', 'features', 'usage'];
 const TAGS = new Set(['h1', 'h2', 'h3', 'p', 'span', 'li', 'td', 'dd', 'dt', 'th', 'strong']);
 const TOKEN = /^[A-Za-z0-9_-]{1,80}$/;
 

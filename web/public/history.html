@@ -36,7 +36,7 @@
       <button type="button" role="tab" id="show-done" aria-selected="false">완료</button>
       <button type="button" role="tab" id="show-trash" aria-selected="false">휴지통</button>
     </div>
-    <p class="hint" id="find-note">상품코드, 브랜드, 제품명, 재질, 특징, 사이트 주소 일부로 찾습니다. 직접 저장한 작업과, 계정에서 나에게 공유한 사람의 작업이 보입니다.</p>
+    <p class="hint" id="find-note">상품코드, 브랜드, 제품명, 재질, 제조국, 특징, 사이트 주소 일부로 찾습니다. 직접 저장한 작업과, 계정에서 나에게 공유한 사람의 작업이 보입니다.</p>
     <details class="style-box">
       <summary>글 스타일</summary>
       <p class="hint">가져온 상품소개, 주요특징, 사용방법을 이 말투로 다시 씁니다. 페이지에 없는 내용은 보태지 않습니다. 비우면 기본 문보장 말투를 씁니다. 모든 계정이 같은 스타일을 씁니다.</p>
@@ -52,7 +52,7 @@
       </form>
     </details>
     <form id="find" class="find-bar" role="search">
-      <input id="find-query" type="search" maxlength="120" placeholder="상품코드, 브랜드, 제품명, 재질, 특징, 사이트 주소" aria-label="찾을 내용">
+      <input id="find-query" type="search" maxlength="120" placeholder="상품코드, 브랜드, 제품명, 재질, 제조국, 특징, 사이트 주소" aria-label="찾을 내용">
       <button type="submit" class="primary">찾기</button>
       <div class="excel-mode" id="excel-mode" role="group" aria-label="엑셀에 넣을 사진">
         <button type="button" id="excel-with" aria-pressed="true">사진 포함</button>
@@ -89,6 +89,7 @@
         <label>제품명 <input id="edit-name" name="name" maxlength="300" autocomplete="off"></label>
         <label>사이즈 <input id="edit-size" name="size" maxlength="1000" autocomplete="off"></label>
         <label>재질 <input id="edit-material" name="material" maxlength="1000" autocomplete="off"></label>
+        <label>제조국 <input id="edit-origin" name="origin" maxlength="80" autocomplete="off"></label>
         <label>상품소개 <textarea id="edit-intro" name="intro" maxlength="8000"></textarea></label>
         <label>주요특징 <textarea id="edit-features" name="features" maxlength="8000"></textarea></label>
         <label>사용방법 <textarea id="edit-usage" name="usage" maxlength="8000"></textarea></label>

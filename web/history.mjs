@@ -196,6 +196,7 @@ function draftSearch(supabase, rawQuery) {
       `input->>name.ilike.${pattern}`,
       `input->>size.ilike.${pattern}`,
       `input->>material.ilike.${pattern}`,
+      `input->>origin.ilike.${pattern}`,
       `input->>intro.ilike.${pattern}`,
       `input->>features.ilike.${pattern}`,
       `input->>usage.ilike.${pattern}`,
@@ -258,6 +259,7 @@ function draftItem(row, viewerId) {
     name: input.name || '',
     size: input.size || '',
     material: input.material || '',
+    origin: input.origin || '',
     intro: input.intro || '',
     features: input.features || '',
     usage: input.usage || '',
@@ -453,6 +455,7 @@ const SHEET_HEAD = [
   ['제품명', 'name', 30],
   ['사이즈', 'size', 22],
   ['재질', 'material', 26],
+  ['제조국', 'origin', 16],
   ['상품소개', 'intro', 60],
   ['주요특징', 'features', 40],
   ['사용방법', 'usage', 40]
@@ -782,6 +785,7 @@ const TEXT_LIMITS = [
   ['name', 300, '제품명은 300자까지 적을 수 있습니다.'],
   ['size', 1000, '사이즈는 1000자까지 적을 수 있습니다.'],
   ['material', 1000, '재질은 1000자까지 적을 수 있습니다.'],
+  ['origin', 80, '제조국은 80자까지 적을 수 있습니다.'],
   ['intro', 8000, '상품소개는 8000자까지 적을 수 있습니다.'],
   ['features', 8000, '주요특징은 8000자까지 적을 수 있습니다.'],
   ['usage', 8000, '사용방법은 8000자까지 적을 수 있습니다.']
@@ -838,7 +842,7 @@ export async function updateDraftFields(userId, id, fields) {
   return draftItem(updated.data, userId);
 }
 
-const STYLE_KEYS = ['size', 'material', 'intro', 'features', 'usage'];
+const STYLE_KEYS = ['size', 'material', 'origin', 'intro', 'features', 'usage'];
 
 // 상품소개, 주요특징, 사용방법, 사이즈, 재질만 바꿉니다. 사진과 그 밖의 기록은 그대로 둡니다.
 export async function replaceStyleFields(userId, id, fields) {

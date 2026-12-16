@@ -786,7 +786,7 @@ const server = http.createServer(async (req, res) => {
       });
       // 제품명은 페이지에 적힌 그대로 둡니다. 글은 저장한 말투로 다듬고, 다듬지 않은 영어·일본어 항목은 한글로 옮긴 뒤에만 저장합니다.
       const styled = await applyHouseStyle(product, await readHouseStyle());
-      const translated = await fieldsToKorean(product, ['size', 'material', 'intro', 'features', 'usage']);
+      const translated = await fieldsToKorean(product, ['size', 'material', 'origin', 'intro', 'features', 'usage']);
       product.styled = styled.applied;
       product.styleNotes = styled.notes;
       product.translated = !styled.applied && translated.length > 0;
@@ -805,6 +805,7 @@ const server = http.createServer(async (req, res) => {
             name: product.name,
             size: product.size,
             material: product.material,
+            origin: product.origin,
             intro: product.intro,
             features: product.features,
             usage: product.usage,

@@ -74,6 +74,7 @@ export async function restyleCopy(userId, body) {
     name: body?.name,
     size: body?.size,
     material: body?.material,
+    origin: body?.origin,
     intro: body?.intro,
     features: body?.features,
     usage: body?.usage
@@ -84,10 +85,11 @@ export async function restyleCopy(userId, body) {
   const style = await readHouseStyle();
   const product = { ...source, found: [], missing: [], skipped: [] };
   const styled = await applyHouseStyle(product, style);
-  const translated = await fieldsToKorean(product, ['size', 'material', 'intro', 'features', 'usage']);
+  const translated = await fieldsToKorean(product, ['size', 'material', 'origin', 'intro', 'features', 'usage']);
   const fields = {
     size: product.size || '',
     material: product.material || '',
+    origin: product.origin || '',
     intro: product.intro || '',
     features: product.features || '',
     usage: product.usage || ''

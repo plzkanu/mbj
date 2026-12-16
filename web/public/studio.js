@@ -12,6 +12,7 @@ const FACTS = [
   ['제품명', 'name'],
   ['사이즈', 'size'],
   ['재질', 'material'],
+  ['제조국', 'origin'],
   ['상품소개', 'intro'],
   ['주요특징', 'features'],
   ['사용방법', 'usage']
@@ -71,6 +72,7 @@ function paintSheet() {
     { label: '제품명', size: 'mid', value: product => product.name },
     { label: '사이즈', size: 'mid', value: product => product.size },
     { label: '재질', size: 'mid', value: product => product.material },
+    { label: '제조국', size: 'mid', value: product => product.origin },
     { label: '상품소개', size: 'long', value: product => product.intro },
     { label: '주요특징', size: 'long', value: product => product.features },
     { label: '사용방법', size: 'long', value: product => product.usage },
@@ -180,6 +182,7 @@ async function rewriteRow(row, button, note) {
       name: product.name,
       size: product.size,
       material: product.material,
+      origin: product.origin,
       intro: product.intro,
       features: product.features,
       usage: product.usage
@@ -190,6 +193,7 @@ async function rewriteRow(row, button, note) {
     }
     product.size = data.size || '';
     product.material = data.material || '';
+    product.origin = data.origin || '';
     product.intro = data.intro || '';
     product.features = data.features || '';
     product.usage = data.usage || '';
