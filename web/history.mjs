@@ -316,17 +316,18 @@ export async function listDrafts(userId, rawQuery = '', options = {}) {
   return items;
 }
 
-export async function listAllWorks(viewerId, rawQuery = '', ownerId = '') {
+export async function listAllWorks(viewerId, rawQuery = '', ownerId = '', { completed = false } = {}) {
   const supabase = client();
   if (!(await viewerIsAdmin(supabase, viewerId))) {
     throw Object.assign(new Error('관리자만 쓸 수 있습니다.'), { status: 403 });
   }
   const owner = String(ownerId || '').trim().toLowerCase();
   if (owner && !ACCOUNT_ID.test(owner)) throw Object.assign(new Error('사용자를 다시 골라 주세요.'), { status: 400 });
-  const { data, error } = await draftSearch(supabase, rawQuery)
+  let query = draftSearch(supabase, rawQuery)
     .filter('input->>kind', 'is', null)
-    .filter('input->>deletedAt', 'is', null)
-    .limit(5000);
+    .filter('input->>deletedAt', 'is', null);
+  query = applyDone(query, { completed: completed === true });
+  const { data, error } = await query.limit(5000);
   if (error) fail(error);
   const rows = data || [];
   const names = new Map((await listColleagueNames()).map(account => [account.id, account.name]));
@@ -669,7 +670,7 @@ const WORKS_LEAD = [
 ];
 
 // 관리자가 상품 작성 보기에서 고른 사용자와 검색에 맞는 작업을 엑셀로 만듭니다.
-export async function exportWorksXlsx(viewerId, rawQuery = '', ownerId = '', { images = true, onProgress = () => {} } = {}) {
+export async function exportWorksXlsx(viewerId, rawQuery = '', ownerId = '', { images = true, completed = false, onProgress = () => {} } = {}) {
   const report = percent => onProgress(Math.max(0, Math.min(100, Math.round(percent))));
   report(2);
   const supabase = client();
@@ -678,10 +679,11 @@ export async function exportWorksXlsx(viewerId, rawQuery = '', ownerId = '', { i
   }
   const owner = String(ownerId || '').trim().toLowerCase();
   if (owner && !ACCOUNT_ID.test(owner)) throw Object.assign(new Error('사용자를 다시 골라 주세요.'), { status: 400 });
-  const { data, error } = await draftSearch(supabase, rawQuery)
+  let query = draftSearch(supabase, rawQuery)
     .filter('input->>kind', 'is', null)
-    .filter('input->>deletedAt', 'is', null)
-    .limit(SHEET_MAX);
+    .filter('input->>deletedAt', 'is', null);
+  query = applyDone(query, { completed: completed === true });
+  const { data, error } = await query.limit(SHEET_MAX);
   if (error) fail(error);
   const names = new Map((await listColleagueNames()).map(account => [account.id, account.name]));
   const items = (owner ? (data || []).filter(row => row.user_id === owner) : (data || [])).map(row => {

@@ -3,6 +3,7 @@ import { buildSheet, externalLink, setupViewTabs } from '/sheet-view.js';
 const $ = id => document.getElementById(id);
 let view = 'card';
 let owner = '';
+let doneOnly = false;
 let found = [];
 let users = [];
 
@@ -96,12 +97,13 @@ function paint(items) {
   const list = $('find-list');
   list.replaceChildren();
   const note = $('works-note');
-  const who = owner ? `${personLabel(owner)}의 작업` : '전체 사용자';
+  const who = owner ? personLabel(owner) : '전체 사용자';
+  const scope = doneOnly ? '완료된 상품' : '상품 작업';
   if (!items.length) {
-    note.textContent = `${who}에서 보이는 상품 작업이 없습니다.`;
+    note.textContent = `${who}의 ${scope}이 없습니다.`;
     return;
   }
-  note.textContent = `${who} ${items.length}건입니다. 완료와 삭제는 각 계정의 내 작업 찾기에서 합니다.`;
+  note.textContent = `${who}의 ${scope} ${items.length}건입니다. 완료와 삭제는 각 계정의 내 작업 찾기에서 합니다.`;
   for (const item of items) {
     const row = document.createElement('li');
     row.className = 'find-item';
@@ -145,7 +147,8 @@ async function load() {
   const note = $('works-note');
   note.textContent = '상품 작업을 불러오고 있습니다.';
   const query = $('find-query').value.trim();
-  const response = await fetch(`/api/works?q=${encodeURIComponent(query)}&user=${encodeURIComponent(owner)}`);
+  const done = doneOnly ? '&done=1' : '';
+  const response = await fetch(`/api/works?q=${encodeURIComponent(query)}&user=${encodeURIComponent(owner)}${done}`);
   const data = await response.json().catch(() => ({}));
   if (response.status === 401) {
     location.href = '/login';
@@ -193,7 +196,7 @@ async function downloadSheet() {
     const started = await fetch('/api/works.xlsx', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ q: query, user: owner, images })
+      body: JSON.stringify({ q: query, user: owner, images, done: doneOnly })
     });
     const startData = await started.json().catch(() => ({}));
     if (started.status === 401) {
@@ -216,7 +219,8 @@ async function downloadSheet() {
     }
     showExcelProgress(100, images);
     if (!job.count) {
-      note.textContent = query ? `「${query}」에 맞는 작업이 없어 엑셀 파일을 만들지 않았습니다.` : '보이는 상품 작업이 없어 엑셀 파일을 만들지 않았습니다.';
+      const scope = doneOnly ? '완료된 상품' : '상품 작업';
+      note.textContent = query ? `「${query}」에 맞는 ${scope}이 없어 엑셀 파일을 만들지 않았습니다.` : `보이는 ${scope}이 없어 엑셀 파일을 만들지 않았습니다.`;
       return;
     }
     const response = await fetch(`/api/works.xlsx/${startData.id}/file`);
@@ -258,6 +262,16 @@ setupViewTabs($('view-tabs'), next => {
   view = next;
   paintSheet();
 });
+function setDoneOnly(done) {
+  if (doneOnly === done) return;
+  doneOnly = done;
+  $('scope-all').setAttribute('aria-pressed', String(!done));
+  $('scope-done').setAttribute('aria-pressed', String(done));
+  load();
+}
+
+$('scope-all').addEventListener('click', () => setDoneOnly(false));
+$('scope-done').addEventListener('click', () => setDoneOnly(true));
 $('excel-with').addEventListener('click', () => setExcelImages(true));
 $('excel-plain').addEventListener('click', () => setExcelImages(false));
 $('download-sheet').addEventListener('click', downloadSheet);
