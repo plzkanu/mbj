@@ -9,6 +9,38 @@ function clip(value, max) {
   return String(value ?? '').replace(/\u0000/g, '').replace(/\s+/g, ' ').trim().slice(0, max);
 }
 
+function clipBlock(value, max) {
+  return String(value ?? '').replace(/\u0000/g, '').trim().slice(0, max);
+}
+
+// 엑셀이 멈춘 지점과 오류 원문을 한 기록으로 만듭니다. brief는 화면 안내, detail은 관리자 기록입니다.
+export function describeExcelFailure(error, { percent = 0 } = {}) {
+  const raw = error instanceof Error ? error : new Error(String(error || '알 수 없는 오류'));
+  const message = String(raw.message || '').replace(/\s+/g, ' ').trim();
+  const code = raw.code ? String(raw.code) : '';
+  const cause = raw.cause instanceof Error ? String(raw.cause.message || '').replace(/\s+/g, ' ').trim() : '';
+  const where = percent >= 90 ? '엑셀 파일을 쓰는 중' : percent >= 8 ? '사진을 받는 중' : '작업 목록을 읽는 중';
+  const blob = `${raw.name} ${message} ${code} ${cause}`.toLowerCase();
+  let why = '오류 문장이 비어 있습니다.';
+  if (/heap|out of memory|allocation failed/.test(blob)) why = '메모리가 부족합니다.';
+  else if (/timeout|timed out|etimedout|aborted/.test(blob)) why = '시간이 초과되었습니다.';
+  else if (/econnreset|econnrefused|enotfound|fetch failed|network|socket/.test(blob)) why = '연결이 끊겼습니다.';
+  else if (/invalid image|unsupported image|corrupt/.test(blob)) why = '사진 형식을 읽지 못했습니다.';
+  else if (message) why = message;
+  const brief = raw.status ? (message || '요청을 처리하지 못했습니다.') : `${where} 문제가 생겼습니다. ${why}`;
+  const stack = String(raw.stack || '').split('\n').slice(1, 7).map(line => line.trim()).filter(Boolean);
+  const lines = [
+    brief,
+    raw.name && raw.name !== 'Error' ? `종류: ${raw.name}` : '',
+    code ? `코드: ${code}` : '',
+    message && message !== why ? `오류: ${message}` : '',
+    cause ? `원인: ${cause}` : '',
+    `진행: ${Math.max(0, Math.min(100, Math.round(Number(percent) || 0)))}%`,
+    ...stack
+  ].filter(Boolean);
+  return { brief: clip(brief, 300), detail: clipBlock(lines.join('\n'), 1800) };
+}
+
 function statusOf(value) {
   return ['성공', '실패', '없음'].includes(value) ? value : '실패';
 }
@@ -30,7 +62,7 @@ export async function writeExcelLog(entry) {
     count: Math.max(0, Number(entry.count) || 0),
     photos: Math.max(0, Number(entry.photos) || 0),
     missed: Math.max(0, Number(entry.missed) || 0),
-    error: clip(entry.error, 500),
+    error: clipBlock(entry.error, 1800),
     ms: Math.max(0, Number(entry.ms) || 0)
   };
   const saved = await client().from('mb_detail_drafts').insert({

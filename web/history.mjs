@@ -671,11 +671,35 @@ async function productWorkbook(items, photos, images, leading = []) {
 }
 
 // 찾은 작업 전체를 엑셀 파일로 만듭니다. images가 꺼지면 사진 칸과 사진 파일을 넣지 않습니다.
-export async function exportDraftsXlsx(userId, rawQuery = '', { images = true, onProgress = () => {} } = {}) {
+function chosenDraftIds(rawIds) {
+  const ids = [];
+  const seen = new Set();
+  for (const value of Array.isArray(rawIds) ? rawIds : []) {
+    const id = String(value || '').trim();
+    const key = id.toLowerCase();
+    if (!/^[0-9a-f-]{36}$/i.test(id) || seen.has(key)) continue;
+    seen.add(key);
+    ids.push(id);
+    if (ids.length >= SHEET_MAX) break;
+  }
+  return ids;
+}
+
+export async function exportDraftsXlsx(userId, rawQuery = '', { images = true, ids = null, onProgress = () => {} } = {}) {
   const report = percent => onProgress(Math.max(0, Math.min(100, Math.round(percent))));
   report(2);
   const supabase = client();
-  const items = (await collectRows(supabase, userId, rawQuery, { limit: SHEET_MAX, trash: false })).map(row => draftItem(row, userId));
+  let items;
+  if (Array.isArray(ids)) {
+    const wanted = chosenDraftIds(ids);
+    const owners = await ownersSharingWith(supabase, userId);
+    const rows = await draftsInOrder(supabase, wanted);
+    items = rows
+      .filter(row => canRead(row, userId, owners) && !row.input?.deletedAt)
+      .map(row => draftItem(row, userId));
+  } else {
+    items = (await collectRows(supabase, userId, rawQuery, { limit: SHEET_MAX, trash: false })).map(row => draftItem(row, userId));
+  }
   if (!items.length) {
     report(100);
     return { file: null, count: 0, photos: 0, missed: 0 };
@@ -685,12 +709,16 @@ export async function exportDraftsXlsx(userId, rawQuery = '', { images = true, o
   let photos = new Map();
   let missed = 0;
   if (images) {
-    // 용량이 모자랄 때 대표사진이 먼저 들어가도록 대표사진을 모두 받은 뒤 추가사진을 받습니다.
-    const stored = await storedPhotoRows(supabase, userId);
-    const sharedIds = items.filter(item => item.owner !== userId).map(item => item.id);
-    if (sharedIds.length) {
-      const extra = await photosForDrafts(supabase, sharedIds);
-      for (const [id, rows] of extra) stored.set(id, rows);
+    // 고른 작업만 받을 때는 그 사진만 가져옵니다. 전체는 대표사진이 먼저 들어가도록 모은 뒤 받습니다.
+    const stored = Array.isArray(ids)
+      ? await photosForDrafts(supabase, items.map(item => item.id))
+      : await storedPhotoRows(supabase, userId);
+    if (!Array.isArray(ids)) {
+      const sharedIds = items.filter(item => item.owner !== userId).map(item => item.id);
+      if (sharedIds.length) {
+        const extra = await photosForDrafts(supabase, sharedIds);
+        for (const [id, rows] of extra) stored.set(id, rows);
+      }
     }
     ({ photos, missed } = await downloadSheetPhotos(supabase, items, stored, report));
   }

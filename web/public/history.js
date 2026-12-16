@@ -468,22 +468,29 @@ function showExcelProgress(percent, images) {
   $('excel-percent').textContent = `${percent}%`;
 }
 
-// 지금 찾은 말에 맞는 작업을 엑셀 한 파일로 받습니다. 사진 포함을 고르면 대표사진과 추가사진이 칸에 들어갑니다.
+// 카드에서는 지금 찾은 작업을, 표에서는 체크한 작업만 엑셀로 받습니다.
 async function downloadSheet() {
   const note = $('find-note');
   const button = $('download-sheet');
   const query = $('find-query').value.trim();
   const images = excelImages;
+  const picked = view === 'table' ? chosenIds() : null;
+  if (picked && !picked.length) {
+    note.textContent = '체크한 상품이 없습니다.';
+    return;
+  }
   button.disabled = true;
   $('excel-with').disabled = true;
   $('excel-plain').disabled = true;
   showExcelProgress(0, images);
-  note.textContent = images ? '사진을 넣어 엑셀 파일을 만들고 있습니다.' : '사진 없이 엑셀 파일을 만들고 있습니다.';
+  note.textContent = images
+    ? `${picked ? '체크한 상품을' : '찾은 작업을'} 사진과 함께 엑셀로 만들고 있습니다.`
+    : `${picked ? '체크한 상품을' : '찾은 작업을'} 사진 없이 엑셀로 만들고 있습니다.`;
   try {
     const started = await fetch('/api/history.xlsx', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ q: query, images })
+      body: JSON.stringify({ q: query, images, ids: picked })
     });
     const startData = await started.json().catch(() => ({}));
     if (started.status === 401) {
@@ -506,7 +513,9 @@ async function downloadSheet() {
     }
     showExcelProgress(100, images);
     if (!job.count) {
-      note.textContent = query ? `「${query}」에 맞는 작업이 없어 엑셀 파일을 만들지 않았습니다.` : '저장된 작업이 없어 엑셀 파일을 만들지 않았습니다.';
+      note.textContent = picked
+        ? '체크한 상품을 찾지 못해 엑셀 파일을 만들지 않았습니다.'
+        : (query ? `「${query}」에 맞는 작업이 없어 엑셀 파일을 만들지 않았습니다.` : '저장된 작업이 없어 엑셀 파일을 만들지 않았습니다.');
       return;
     }
     const response = await fetch(`/api/history.xlsx/${startData.id}/file`);
@@ -516,8 +525,10 @@ async function downloadSheet() {
     }
     if (!response.ok) {
       const data = await response.json().catch(() => ({}));
-      const message = data.error || '엑셀 파일을 받지 못했습니다.';
-      reportExcelFailure({ place: '내 작업 찾기', scope: '찾기', images, query, stage: '내려받기', error: message });
+      const message = data.error
+        ? `파일을 내려받지 못했습니다. ${data.error}`
+        : `파일을 내려받지 못했습니다. 응답 코드 ${response.status}.`;
+      reportExcelFailure({ place: '내 작업 찾기', scope: picked ? '선택' : '찾기', images, query, stage: '내려받기', error: message });
       throw new Error(message);
     }
     const name = /filename="([^"]+)"/.exec(response.headers.get('Content-Disposition') || '')?.[1] || 'moonbojang-products.xlsx';
@@ -529,17 +540,18 @@ async function downloadSheet() {
     const photos = Number(response.headers.get('X-Photo-Count')) || 0;
     const missed = Number(response.headers.get('X-Photo-Missed')) || 0;
     const count = Number(response.headers.get('X-Row-Count')) || job.count;
+    const pickedLabel = picked ? '체크한 상품' : '작업';
     const parts = [images
-      ? `작업 ${count}건을 ${name}로 받았습니다. 사진 ${photos}장을 넣었습니다.`
-      : `작업 ${count}건을 사진 없이 ${name}로 받았습니다.`];
+      ? `${pickedLabel} ${count}건을 ${name}로 받았습니다. 사진 ${photos}장을 넣었습니다.`
+      : `${pickedLabel} ${count}건을 사진 없이 ${name}로 받았습니다.`];
     if (images && missed) parts.push(`사진 ${missed}장은 형식이나 용량 때문에 넣지 못했습니다. 찾을 내용을 좁혀 다시 받아 보세요.`);
     note.textContent = parts.join(' ');
   } catch (error) {
     if (error instanceof TypeError) {
-      reportExcelFailure({ place: '내 작업 찾기', scope: '찾기', images, query, stage: '연결', error: '서버에 연결하지 못했습니다.' });
+      reportExcelFailure({ place: '내 작업 찾기', scope: picked ? '선택' : '찾기', images, query, stage: '연결', error: `화면에서 서버에 연결하지 못했습니다. ${error.name}: ${error.message}` });
     }
     note.textContent = error instanceof TypeError
-      ? '엑셀 요청에 실패했습니다. 서버가 켜져 있는지 확인해 주세요.'
+      ? `서버에 연결하지 못했습니다. ${error.message}`
       : (error.message || '엑셀 파일을 만들지 못했습니다.');
   } finally {
     button.disabled = false;

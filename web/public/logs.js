@@ -26,8 +26,9 @@ function paint(items) {
     const row = document.createElement('li');
     row.className = 'log-item';
     if (item.status === '실패') row.classList.add('is-fail');
+    const problem = item.status === '실패' ? String(item.error || '원인을 남기지 못했습니다.').split('\n') : [];
     const title = document.createElement('strong');
-    title.textContent = item.status || '기록';
+    title.textContent = problem.length ? problem[0] : (item.status || '기록');
     const meta = document.createElement('div');
     meta.className = 'log-meta';
     meta.append(line('', when(item.at)), line('', item.who), line('', item.place));
@@ -42,9 +43,10 @@ function paint(items) {
       meta.append(line('', [`${item.count}건`, item.images ? `사진 ${item.photos}장` : '', item.missed ? `빠짐 ${item.missed}장` : '', seconds].filter(Boolean).join(' · ')));
     }
     row.append(title, meta);
-    if (item.error) {
+    const detail = problem.length > 1 ? problem.slice(1).join('\n') : (item.status === '실패' ? '' : item.error);
+    if (detail) {
       const error = document.createElement('p');
-      error.textContent = item.error;
+      error.textContent = detail;
       row.append(error);
     }
     list.append(row);

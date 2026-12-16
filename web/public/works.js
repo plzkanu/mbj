@@ -259,7 +259,9 @@ async function downloadSheet(all) {
     }
     if (!response.ok) {
       const data = await response.json().catch(() => ({}));
-      const message = data.error || '엑셀 파일을 받지 못했습니다.';
+      const message = data.error
+        ? `파일을 내려받지 못했습니다. ${data.error}`
+        : `파일을 내려받지 못했습니다. 응답 코드 ${response.status}.`;
       reportExcelFailure({
         place: '상품 작성 보기',
         scope: where,
@@ -298,11 +300,11 @@ async function downloadSheet(all) {
         done: doneOnly,
         page,
         stage: '연결',
-        error: '서버에 연결하지 못했습니다.'
+        error: `화면에서 서버에 연결하지 못했습니다. ${error.name}: ${error.message}`
       });
     }
     note.textContent = error instanceof TypeError
-      ? '엑셀 요청에 실패했습니다. 서버가 켜져 있는지 확인해 주세요.'
+      ? `서버에 연결하지 못했습니다. ${error.message}`
       : (error.message || '엑셀 파일을 만들지 못했습니다.');
   } finally {
     $('download-sheet').disabled = false;

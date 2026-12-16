@@ -11,7 +11,7 @@ import { fetchProductPage, fetchRemoteImage, learnFromSite } from '../lib/fetch-
 import { hostOf, siteProfile } from '../lib/site-profiles.mjs';
 import { applyHouseStyle, isStyleConfigured } from '../lib/house-style.mjs';
 import { readHouseStyle, restyleCopy, saveHouseStyle } from './style-store.mjs';
-import { listExcelLogs, writeExcelLog } from './excel-log.mjs';
+import { describeExcelFailure, listExcelLogs, writeExcelLog } from './excel-log.mjs';
 import { fieldsToKorean } from '../lib/translate.mjs';
 import { BULK_MAX_BYTES, BULK_MAX_ROWS, bulkTemplate, readBulkFile, readBulkText } from './bulk.mjs';
 import { loadEnv } from './env.mjs';
@@ -295,12 +295,12 @@ function beginExcelJob(userId, filePrefix, start, meta = {}) {
       error: result.file ? '' : '받을 상품이 없어 파일을 만들지 않았습니다.'
     });
   }).catch(error => {
-    const detail = String(error?.message || error || '알 수 없는 오류').slice(0, 500);
-    console.error('[excel]', detail);
-    job.error = error.status ? error.message : '엑셀 파일을 만들지 못했습니다.';
+    const described = describeExcelFailure(error, { percent: job.percent });
+    console.error('[excel]', described.detail);
+    job.error = described.brief;
     job.done = true;
     job.at = Date.now();
-    note('실패', { error: detail });
+    note('실패', { error: described.detail });
   });
   return id;
 }
@@ -684,15 +684,17 @@ const server = http.createServer(async (req, res) => {
     if (req.method === 'POST' && url === '/api/history.xlsx') {
       const user = currentUser(req);
       const body = await jsonBody(req);
+      const picked = Array.isArray(body.ids) ? body.ids : null;
       const id = beginExcelJob(user.id, 'moonbojang-products', onProgress => exportDraftsXlsx(
         user.id,
         String(body.q || ''),
-        { images: body.images !== false, onProgress }
+        { images: body.images !== false, ids: picked, onProgress }
       ), {
         place: '내 작업 찾기',
         images: body.images !== false,
-        scope: '찾기',
-        query: body.q
+        scope: picked ? '선택' : '찾기',
+        query: body.q,
+        count: picked ? picked.length : undefined
       });
       sendJson(res, 202, { id });
       return;
