@@ -48,7 +48,8 @@
         <button type="button" id="excel-with" aria-pressed="true">사진 포함</button>
         <button type="button" id="excel-plain" aria-pressed="false">사진 없음</button>
       </div>
-      <button type="button" class="ghost" id="download-sheet">엑셀 받기</button>
+      <button type="button" class="ghost" id="download-sheet">이 페이지 받기</button>
+      <button type="button" class="ghost" id="download-all">전체 받기</button>
     </div>
     <div class="bulk-progress" id="excel-progress" hidden>
       <span id="excel-label">엑셀 파일</span>
@@ -61,6 +62,11 @@
     </div>
     <ul class="find-list" id="find-list"></ul>
     <div id="find-sheet" class="sheet-wrap" hidden></div>
+    <nav class="page-bar" id="page-bar" hidden aria-label="페이지">
+      <button type="button" class="ghost" id="page-prev">이전</button>
+      <span id="page-label"></span>
+      <button type="button" class="ghost" id="page-next">다음</button>
+    </nav>
   </main>
   <script type="module" src="/topbar.js"></script>
   <script type="module" src="/works.js"></script>

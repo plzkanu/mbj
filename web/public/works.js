@@ -6,6 +6,10 @@ let owner = '';
 let doneOnly = false;
 let found = [];
 let users = [];
+let page = 1;
+let pages = 1;
+let pageSize = 20;
+let total = 0;
 
 function personLabel(id, name) {
   const person = users.find(row => row.id === id);
@@ -70,7 +74,20 @@ function paintUsers() {
 function chooseUser(id) {
   if (owner === id) return;
   owner = id;
+  page = 1;
   load();
+}
+
+function paintPager() {
+  const bar = $('page-bar');
+  if (!total || pages < 2) {
+    bar.hidden = true;
+    return;
+  }
+  bar.hidden = false;
+  $('page-label').textContent = `${page} / ${pages}`;
+  $('page-prev').disabled = page <= 1;
+  $('page-next').disabled = page >= pages;
 }
 
 function paintSheet() {
@@ -99,11 +116,14 @@ function paint(items) {
   const note = $('works-note');
   const who = owner ? personLabel(owner) : '전체 사용자';
   const scope = doneOnly ? '완료된 상품' : '상품 작업';
+  paintPager();
   if (!items.length) {
     note.textContent = `${who}의 ${scope}이 없습니다.`;
     return;
   }
-  note.textContent = `${who}의 ${scope} ${items.length}건입니다. 완료와 삭제는 각 계정의 내 작업 찾기에서 합니다.`;
+  const from = (page - 1) * pageSize + 1;
+  const span = pages > 1 ? `${total}건 중 ${from}–${from + items.length - 1}건` : `${total}건`;
+  note.textContent = `${who}의 ${scope} ${span}입니다. 엑셀은 이 페이지나 전체를 받을 수 있습니다. 완료와 삭제는 각 계정의 내 작업 찾기에서 합니다.`;
   for (const item of items) {
     const row = document.createElement('li');
     row.className = 'find-item';
@@ -149,7 +169,7 @@ async function load() {
   note.textContent = '상품 작업을 불러오고 있습니다.';
   const query = $('find-query').value.trim();
   const done = doneOnly ? '&done=1' : '';
-  const response = await fetch(`/api/works?q=${encodeURIComponent(query)}&user=${encodeURIComponent(owner)}${done}`);
+  const response = await fetch(`/api/works?q=${encodeURIComponent(query)}&user=${encodeURIComponent(owner)}&page=${page}${done}`);
   const data = await response.json().catch(() => ({}));
   if (response.status === 401) {
     location.href = '/login';
@@ -164,6 +184,10 @@ async function load() {
     return;
   }
   users = data.users || [];
+  total = Number(data.total) || 0;
+  pages = Number(data.pages) || 1;
+  page = Number(data.page) || 1;
+  pageSize = Number(data.pageSize) || 20;
   paintUsers();
   paint(data.items || []);
 }
@@ -183,21 +207,22 @@ function showExcelProgress(percent, images) {
   $('excel-percent').textContent = `${percent}%`;
 }
 
-async function downloadSheet() {
+async function downloadSheet(all) {
   const note = $('works-note');
-  const button = $('download-sheet');
   const query = $('find-query').value.trim();
   const images = excelImages;
-  button.disabled = true;
+  const where = all ? '전체' : '이 페이지';
+  $('download-sheet').disabled = true;
+  $('download-all').disabled = true;
   $('excel-with').disabled = true;
   $('excel-plain').disabled = true;
   showExcelProgress(0, images);
-  note.textContent = images ? '사진을 넣어 엑셀 파일을 만들고 있습니다.' : '사진 없이 엑셀 파일을 만들고 있습니다.';
+  note.textContent = images ? `${where}를 사진과 함께 엑셀로 만들고 있습니다.` : `${where}를 사진 없이 엑셀로 만들고 있습니다.`;
   try {
     const started = await fetch('/api/works.xlsx', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ q: query, user: owner, images, done: doneOnly })
+      body: JSON.stringify({ q: query, user: owner, images, done: doneOnly, page, all })
     });
     const startData = await started.json().catch(() => ({}));
     if (started.status === 401) {
@@ -221,7 +246,9 @@ async function downloadSheet() {
     showExcelProgress(100, images);
     if (!job.count) {
       const scope = doneOnly ? '완료된 상품' : '상품 작업';
-      note.textContent = query ? `「${query}」에 맞는 ${scope}이 없어 엑셀 파일을 만들지 않았습니다.` : `보이는 ${scope}이 없어 엑셀 파일을 만들지 않았습니다.`;
+      note.textContent = query
+        ? `「${query}」에 맞는 ${scope}이 없어 엑셀 파일을 만들지 않았습니다.`
+        : (all ? '받을 상품 작업이 없습니다.' : '이 페이지에 받을 상품 작업이 없습니다.');
       return;
     }
     const response = await fetch(`/api/works.xlsx/${startData.id}/file`);
@@ -243,8 +270,8 @@ async function downloadSheet() {
     const missed = Number(response.headers.get('X-Photo-Missed')) || 0;
     const count = Number(response.headers.get('X-Row-Count')) || job.count;
     const parts = [images
-      ? `작업 ${count}건을 ${name}로 받았습니다. 사진 ${photos}장을 넣었습니다.`
-      : `작업 ${count}건을 사진 없이 ${name}로 받았습니다.`];
+      ? `${where} ${count}건을 ${name}로 받았습니다. 사진 ${photos}장을 넣었습니다.`
+      : `${where} ${count}건을 사진 없이 ${name}로 받았습니다.`];
     if (images && missed) parts.push(`사진 ${missed}장은 형식이나 용량 때문에 넣지 못했습니다. 찾을 내용을 좁혀 다시 받아 보세요.`);
     note.textContent = parts.join(' ');
   } catch (error) {
@@ -252,7 +279,8 @@ async function downloadSheet() {
       ? '엑셀 요청에 실패했습니다. 서버가 켜져 있는지 확인해 주세요.'
       : (error.message || '엑셀 파일을 만들지 못했습니다.');
   } finally {
-    button.disabled = false;
+    $('download-sheet').disabled = false;
+    $('download-all').disabled = false;
     $('excel-with').disabled = false;
     $('excel-plain').disabled = false;
     $('excel-progress').hidden = true;
@@ -266,6 +294,7 @@ setupViewTabs($('view-tabs'), next => {
 function setDoneOnly(done) {
   if (doneOnly === done) return;
   doneOnly = done;
+  page = 1;
   $('scope-all').setAttribute('aria-pressed', String(!done));
   $('scope-done').setAttribute('aria-pressed', String(done));
   load();
@@ -275,9 +304,21 @@ $('scope-all').addEventListener('click', () => setDoneOnly(false));
 $('scope-done').addEventListener('click', () => setDoneOnly(true));
 $('excel-with').addEventListener('click', () => setExcelImages(true));
 $('excel-plain').addEventListener('click', () => setExcelImages(false));
-$('download-sheet').addEventListener('click', downloadSheet);
+$('download-sheet').addEventListener('click', () => downloadSheet(false));
+$('download-all').addEventListener('click', () => downloadSheet(true));
 $('find').addEventListener('submit', event => {
   event.preventDefault();
+  page = 1;
+  load();
+});
+$('page-prev').addEventListener('click', () => {
+  if (page <= 1) return;
+  page -= 1;
+  load();
+});
+$('page-next').addEventListener('click', () => {
+  if (page >= pages) return;
+  page += 1;
   load();
 });
 

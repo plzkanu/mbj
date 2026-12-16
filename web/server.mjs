@@ -574,7 +574,8 @@ const server = http.createServer(async (req, res) => {
       const user = await requireAdmin(req);
       const params = new URL(req.url, 'http://local').searchParams;
       sendJson(res, 200, await listAllWorks(user.id, params.get('q') || '', params.get('user') || '', {
-        completed: params.get('done') === '1'
+        completed: params.get('done') === '1',
+        page: params.get('page')
       }));
       return;
     }
@@ -585,7 +586,7 @@ const server = http.createServer(async (req, res) => {
         user.id,
         String(body.q || ''),
         String(body.user || ''),
-        { images: body.images !== false, completed: body.done === true, onProgress }
+        { images: body.images !== false, completed: body.done === true, page: body.page, all: body.all === true, onProgress }
       ));
       sendJson(res, 202, { id });
       return;

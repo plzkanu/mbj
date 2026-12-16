@@ -181,11 +181,11 @@ async function shareRows(supabase, userId) {
   return data || [];
 }
 
-function draftSearch(supabase, rawQuery) {
+function draftSearch(supabase, rawQuery, columns = 'id, user_id, title, updated_at, input, copy') {
   const term = searchTerm(rawQuery);
   let query = supabase
     .from('mb_detail_drafts')
-    .select('id, user_id, title, updated_at, input, copy')
+    .select(columns)
     .order('updated_at', { ascending: false });
   if (term) {
     const pattern = `"%${term}%"`;
@@ -318,14 +318,17 @@ export async function listDrafts(userId, rawQuery = '', options = {}) {
   return items;
 }
 
-export async function listAllWorks(viewerId, rawQuery = '', ownerId = '', { completed = false } = {}) {
-  const supabase = client();
-  if (!(await viewerIsAdmin(supabase, viewerId))) {
-    throw Object.assign(new Error('관리자만 쓸 수 있습니다.'), { status: 403 });
-  }
-  const owner = String(ownerId || '').trim().toLowerCase();
-  if (owner && !ACCOUNT_ID.test(owner)) throw Object.assign(new Error('사용자를 다시 골라 주세요.'), { status: 400 });
-  let query = draftSearch(supabase, rawQuery)
+const WORKS_PAGE = 20;
+
+function worksWindow(total, rawPage) {
+  const pages = Math.max(1, Math.ceil(total / WORKS_PAGE));
+  const page = Math.min(pages, Math.max(1, Number.parseInt(rawPage, 10) || 1));
+  const from = (page - 1) * WORKS_PAGE;
+  return { page, pages, pageSize: WORKS_PAGE, from, to: Math.min(total, from + WORKS_PAGE) };
+}
+
+async function worksIndex(supabase, rawQuery, owner, completed) {
+  let query = draftSearch(supabase, rawQuery, 'id, user_id')
     .filter('input->>kind', 'is', null)
     .filter('input->>deletedAt', 'is', null);
   query = applyDone(query, { completed: completed === true });
@@ -339,7 +342,36 @@ export async function listAllWorks(viewerId, rawQuery = '', ownerId = '', { comp
     .filter((id, index, all) => all.indexOf(id) === index)
     .sort((a, b) => a.localeCompare(b))
     .map(id => ({ id, name: names.get(id) || '', count: counts.get(id) || 0 }));
-  const shown = (owner ? rows.filter(row => row.user_id === owner) : rows).map(row => draftItem(row, viewerId));
+  const matched = owner ? rows.filter(row => row.user_id === owner) : rows;
+  return { matched, names, users };
+}
+
+async function draftsInOrder(supabase, ids) {
+  if (!ids.length) return [];
+  const byId = new Map();
+  for (let from = 0; from < ids.length; from += 80) {
+    const chunk = ids.slice(from, from + 80);
+    const { data, error } = await supabase
+      .from('mb_detail_drafts')
+      .select('id, user_id, title, updated_at, input, copy')
+      .in('id', chunk);
+    if (error) fail(error);
+    for (const row of data || []) byId.set(row.id, row);
+  }
+  return ids.map(id => byId.get(id)).filter(Boolean);
+}
+
+export async function listAllWorks(viewerId, rawQuery = '', ownerId = '', { completed = false, page = 1 } = {}) {
+  const supabase = client();
+  if (!(await viewerIsAdmin(supabase, viewerId))) {
+    throw Object.assign(new Error('관리자만 쓸 수 있습니다.'), { status: 403 });
+  }
+  const owner = String(ownerId || '').trim().toLowerCase();
+  if (owner && !ACCOUNT_ID.test(owner)) throw Object.assign(new Error('사용자를 다시 골라 주세요.'), { status: 400 });
+  const { matched, users } = await worksIndex(supabase, rawQuery, owner, completed);
+  const window = worksWindow(matched.length, page);
+  const shown = (await draftsInOrder(supabase, matched.slice(window.from, window.to).map(row => row.id)))
+    .map(row => draftItem(row, viewerId));
   if (shown.length) {
     const images = await supabase
       .from('mb_detail_images')
@@ -358,7 +390,7 @@ export async function listAllWorks(viewerId, rawQuery = '', ownerId = '', { comp
       }));
     }
   }
-  return { total: rows.length, users, items: shown };
+  return { total: matched.length, page: window.page, pages: window.pages, pageSize: window.pageSize, users, items: shown };
 }
 
 async function countScoped(supabase, userIds, { trash = false, completed = false, open = false } = {}) {
@@ -585,6 +617,8 @@ async function downloadSheetPhotos(supabase, items, stored, report) {
       }
       budget -= buffer.length;
       photos.set(`${item.id}:${slot}`, { buffer, extension, size: imageSize(buffer, row.mime_type) });
+    } catch {
+      missed += 1;
     } finally {
       finished += 1;
       report(jobs.length ? 8 + (finished / jobs.length) * 80 : 88);
@@ -673,7 +707,7 @@ const WORKS_LEAD = [
 ];
 
 // 관리자가 상품 작성 보기에서 고른 사용자와 검색에 맞는 작업을 엑셀로 만듭니다.
-export async function exportWorksXlsx(viewerId, rawQuery = '', ownerId = '', { images = true, completed = false, onProgress = () => {} } = {}) {
+export async function exportWorksXlsx(viewerId, rawQuery = '', ownerId = '', { images = true, completed = false, page = 1, all = false, onProgress = () => {} } = {}) {
   const report = percent => onProgress(Math.max(0, Math.min(100, Math.round(percent))));
   report(2);
   const supabase = client();
@@ -682,14 +716,11 @@ export async function exportWorksXlsx(viewerId, rawQuery = '', ownerId = '', { i
   }
   const owner = String(ownerId || '').trim().toLowerCase();
   if (owner && !ACCOUNT_ID.test(owner)) throw Object.assign(new Error('사용자를 다시 골라 주세요.'), { status: 400 });
-  let query = draftSearch(supabase, rawQuery)
-    .filter('input->>kind', 'is', null)
-    .filter('input->>deletedAt', 'is', null);
-  query = applyDone(query, { completed: completed === true });
-  const { data, error } = await query.limit(SHEET_MAX);
-  if (error) fail(error);
-  const names = new Map((await listColleagueNames()).map(account => [account.id, account.name]));
-  const items = (owner ? (data || []).filter(row => row.user_id === owner) : (data || [])).map(row => {
+  const { matched, names } = await worksIndex(supabase, rawQuery, owner, completed);
+  const window = worksWindow(matched.length, page);
+  const chosen = all ? matched.slice(0, SHEET_MAX) : matched.slice(window.from, window.to);
+  const data = await draftsInOrder(supabase, chosen.map(row => row.id));
+  const items = data.map(row => {
     const item = draftItem(row, viewerId);
     const called = names.get(item.owner) || '';
     item.author = called ? `${called} (${item.owner})` : item.owner;
