@@ -11,6 +11,7 @@ import { fetchProductPage, fetchRemoteImage, learnFromSite } from '../lib/fetch-
 import { hostOf, siteProfile } from '../lib/site-profiles.mjs';
 import { applyHouseStyle, isStyleConfigured } from '../lib/house-style.mjs';
 import { readHouseStyle, restyleCopy, saveHouseStyle } from './style-store.mjs';
+import { listExcelLogs, writeExcelLog } from './excel-log.mjs';
 import { fieldsToKorean } from '../lib/translate.mjs';
 import { BULK_MAX_BYTES, BULK_MAX_ROWS, bulkTemplate, readBulkFile, readBulkText } from './bulk.mjs';
 import { loadEnv } from './env.mjs';
@@ -243,7 +244,11 @@ async function requireAdmin(req) {
 
 const excelJobs = new Map();
 
-function beginExcelJob(userId, filePrefix, start) {
+function rememberExcel(entry) {
+  writeExcelLog(entry).catch(error => console.error('[excel-log]', error));
+}
+
+function beginExcelJob(userId, filePrefix, start, meta = {}) {
   const now = Date.now();
   for (const [id, job] of excelJobs) {
     if (now - job.at > 15 * 60 * 1000 || (job.userId === userId && job.done)) excelJobs.delete(id);
@@ -267,6 +272,14 @@ function beginExcelJob(userId, filePrefix, start) {
     at: now
   };
   excelJobs.set(id, job);
+  const note = (status, extra = {}) => rememberExcel({
+    ...meta,
+    userId,
+    status,
+    stage: '만들기',
+    ms: Date.now() - now,
+    ...extra
+  });
   start(percent => { job.percent = percent; }).then(result => {
     job.file = result.file;
     job.count = result.count;
@@ -275,10 +288,19 @@ function beginExcelJob(userId, filePrefix, start) {
     job.percent = 100;
     job.done = true;
     job.at = Date.now();
+    note(result.file ? '성공' : '없음', {
+      count: result.count,
+      photos: result.photos,
+      missed: result.missed,
+      error: result.file ? '' : '받을 상품이 없어 파일을 만들지 않았습니다.'
+    });
   }).catch(error => {
+    const detail = String(error?.message || error || '알 수 없는 오류').slice(0, 500);
+    console.error('[excel]', detail);
     job.error = error.status ? error.message : '엑셀 파일을 만들지 못했습니다.';
     job.done = true;
     job.at = Date.now();
+    note('실패', { error: detail });
   });
   return id;
 }
@@ -389,6 +411,23 @@ const server = http.createServer(async (req, res) => {
     }
     if (req.method === 'GET' && url === '/sites.js') {
       serveFile(res, path.join(PUBLIC_DIR, 'sites.js'));
+      return;
+    }
+    if (req.method === 'GET' && url === '/logs') {
+      if (!(await isAdmin(currentUser(req).id))) {
+        res.writeHead(302, { Location: '/', 'Cache-Control': 'no-store' });
+        res.end();
+        return;
+      }
+      serveFile(res, path.join(PUBLIC_DIR, 'logs.html'));
+      return;
+    }
+    if (req.method === 'GET' && url === '/logs.js') {
+      serveFile(res, path.join(PUBLIC_DIR, 'logs.js'));
+      return;
+    }
+    if (req.method === 'GET' && url === '/report-excel.js') {
+      serveFile(res, path.join(PUBLIC_DIR, 'report-excel.js'));
       return;
     }
     if (req.method === 'GET' && url === '/account') {
@@ -570,6 +609,31 @@ const server = http.createServer(async (req, res) => {
       sendJson(res, 200, { ok: true });
       return;
     }
+    if (req.method === 'GET' && url === '/api/excel-logs') {
+      await requireAdmin(req);
+      sendJson(res, 200, { items: await listExcelLogs() });
+      return;
+    }
+    if (req.method === 'POST' && url === '/api/excel-logs') {
+      const user = currentUser(req);
+      const body = await jsonBody(req);
+      const stage = body.stage === '연결' ? '연결' : '내려받기';
+      await writeExcelLog({
+        userId: user.id,
+        place: body.place,
+        scope: body.scope,
+        images: body.images === true,
+        query: body.query,
+        owner: body.owner,
+        done: body.done === true,
+        page: body.page,
+        stage,
+        status: '실패',
+        error: body.error || (stage === '연결' ? '서버에 연결하지 못했습니다.' : '엑셀 파일을 받지 못했습니다.')
+      });
+      sendJson(res, 200, { ok: true });
+      return;
+    }
     if (req.method === 'GET' && url === '/api/works') {
       const user = await requireAdmin(req);
       const params = new URL(req.url, 'http://local').searchParams;
@@ -587,7 +651,15 @@ const server = http.createServer(async (req, res) => {
         String(body.q || ''),
         String(body.user || ''),
         { images: body.images !== false, completed: body.done === true, page: body.page, all: body.all === true, onProgress }
-      ));
+      ), {
+        place: '상품 작성 보기',
+        images: body.images !== false,
+        scope: body.all === true ? '전체' : '이 페이지',
+        page: body.all === true ? null : body.page,
+        query: body.q,
+        owner: body.user,
+        done: body.done === true
+      });
       sendJson(res, 202, { id });
       return;
     }
@@ -616,7 +688,12 @@ const server = http.createServer(async (req, res) => {
         user.id,
         String(body.q || ''),
         { images: body.images !== false, onProgress }
-      ));
+      ), {
+        place: '내 작업 찾기',
+        images: body.images !== false,
+        scope: '찾기',
+        query: body.q
+      });
       sendJson(res, 202, { id });
       return;
     }

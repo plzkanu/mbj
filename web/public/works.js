@@ -1,3 +1,4 @@
+import { reportExcelFailure } from '/report-excel.js';
 import { buildSheet, externalLink, setupViewTabs } from '/sheet-view.js';
 
 const $ = id => document.getElementById(id);
@@ -258,7 +259,19 @@ async function downloadSheet(all) {
     }
     if (!response.ok) {
       const data = await response.json().catch(() => ({}));
-      throw new Error(data.error || '엑셀 파일을 받지 못했습니다.');
+      const message = data.error || '엑셀 파일을 받지 못했습니다.';
+      reportExcelFailure({
+        place: '상품 작성 보기',
+        scope: where,
+        images,
+        query,
+        owner,
+        done: doneOnly,
+        page,
+        stage: '내려받기',
+        error: message
+      });
+      throw new Error(message);
     }
     const name = /filename="([^"]+)"/.exec(response.headers.get('Content-Disposition') || '')?.[1] || 'moonbojang-works.xlsx';
     const link = document.createElement('a');
@@ -275,6 +288,19 @@ async function downloadSheet(all) {
     if (images && missed) parts.push(`사진 ${missed}장은 형식이나 용량 때문에 넣지 못했습니다. 찾을 내용을 좁혀 다시 받아 보세요.`);
     note.textContent = parts.join(' ');
   } catch (error) {
+    if (error instanceof TypeError) {
+      reportExcelFailure({
+        place: '상품 작성 보기',
+        scope: where,
+        images,
+        query,
+        owner,
+        done: doneOnly,
+        page,
+        stage: '연결',
+        error: '서버에 연결하지 못했습니다.'
+      });
+    }
     note.textContent = error instanceof TypeError
       ? '엑셀 요청에 실패했습니다. 서버가 켜져 있는지 확인해 주세요.'
       : (error.message || '엑셀 파일을 만들지 못했습니다.');
