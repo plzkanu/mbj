@@ -189,8 +189,8 @@ async function rewriteRow(row, button, note) {
     });
     if (!data) {
       button.disabled = false;
-      return;
-    }
+    return;
+  }
     product.size = data.size || '';
     product.material = data.material || '';
     product.origin = data.origin || '';
@@ -462,8 +462,8 @@ function addSourceRow(code = '', url = '') {
   fetchButton.className = 'primary';
   fetchButton.textContent = '가져오기';
   fetchButton.addEventListener('click', () => fetchSource(row));
-  const remove = document.createElement('button');
-  remove.type = 'button';
+    const remove = document.createElement('button');
+    remove.type = 'button';
   remove.className = 'ghost';
   remove.textContent = '이 줄 지우기';
   const note = document.createElement('p');
@@ -473,7 +473,7 @@ function addSourceRow(code = '', url = '') {
   result.className = 'source-result';
   result.hidden = true;
   // 화면의 줄만 지웁니다. 이미 저장된 작업은 내 작업 찾기에 그대로 남습니다.
-  remove.addEventListener('click', () => {
+    remove.addEventListener('click', () => {
     if (document.querySelectorAll('#source-rows .source-row').length === 1) {
       codeInput.value = '';
       urlInput.value = '';
@@ -505,9 +505,9 @@ async function openSaved(id) {
     location.href = '/login';
     return;
   }
-  if (!response.ok) {
+    if (!response.ok) {
     pageNote.textContent = data.error || '저장된 작업을 불러오지 못했습니다.';
-    return;
+      return;
   }
   const item = data.item;
   const input = item.input || {};

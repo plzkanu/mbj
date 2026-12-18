@@ -232,7 +232,7 @@ function sharedQuery(supabase, ownerIds, rawQuery, { completed = false, open = f
 async function collectRows(supabase, userId, rawQuery, { limit, trash, completed, open }) {
   if (trash) {
     const { data, error } = await ownQuery(supabase, userId, rawQuery, { trash: true }).limit(limit);
-    if (error) fail(error);
+  if (error) fail(error);
     return data || [];
   }
   const owners = await ownersSharingWith(supabase, userId);
@@ -285,7 +285,7 @@ function listImages(rows, updatedAt) {
     .map(row => ({
       name: row.file_name || '',
       src: `/api/history/${row.draft_id}/images/${row.sort_order}?v=${version}`
-    }));
+  }));
 }
 
 export async function listDrafts(userId, rawQuery = '', options = {}) {
