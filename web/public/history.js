@@ -197,6 +197,7 @@ function paintTools() {
   $('download-sheet').hidden = trash;
   $('excel-mode').hidden = trash;
   $('save-folder').hidden = trash;
+  if (trash) $('retry-sheet').hidden = true;
 }
 
 // 표 보기에서는 찾은 작업을 엑셀 파일과 같은 열 순서로 한 줄씩 보여 줍니다.
@@ -341,6 +342,7 @@ async function search(query) {
   const note = $('find-note');
   openLookup();
   note.textContent = '작업을 찾고 있습니다.';
+  $('retry-sheet').hidden = true;
   try {
     const response = await fetch(listQuery(query));
     const data = await response.json().catch(() => ({}));
@@ -468,18 +470,27 @@ function showExcelProgress(percent, images) {
   $('excel-percent').textContent = `${percent}%`;
 }
 
+let excelRetry = null;
+
+function rememberExcelRetry(request) {
+  excelRetry = request;
+  $('retry-sheet').hidden = false;
+}
+
 // 카드에서는 지금 찾은 작업을, 표에서는 체크한 작업만 엑셀로 받습니다.
-async function downloadSheet() {
+async function downloadSheet(retry = false) {
   const note = $('find-note');
   const button = $('download-sheet');
-  const query = $('find-query').value.trim();
-  const images = excelImages;
-  const picked = view === 'table' ? chosenIds() : null;
+  const query = retry && excelRetry ? excelRetry.query : $('find-query').value.trim();
+  const images = retry && excelRetry ? excelRetry.images : excelImages;
+  const picked = retry && excelRetry ? excelRetry.picked : (view === 'table' ? chosenIds() : null);
   if (picked && !picked.length) {
     note.textContent = '체크한 상품이 없습니다.';
     return;
   }
+  $('retry-sheet').hidden = true;
   button.disabled = true;
+  $('retry-sheet').disabled = true;
   $('excel-with').disabled = true;
   $('excel-plain').disabled = true;
   showExcelProgress(0, images);
@@ -546,15 +557,19 @@ async function downloadSheet() {
       : `${pickedLabel} ${count}건을 사진 없이 ${name}로 받았습니다.`];
     if (images && missed) parts.push(`사진 ${missed}장은 형식이나 용량 때문에 넣지 못했습니다. 찾을 내용을 좁혀 다시 받아 보세요.`);
     note.textContent = parts.join(' ');
+    excelRetry = null;
   } catch (error) {
     if (error instanceof TypeError) {
       reportExcelFailure({ place: '내 작업 찾기', scope: picked ? '선택' : '찾기', images, query, stage: '연결', error: `화면에서 서버에 연결하지 못했습니다. ${error.name}: ${error.message}` });
     }
-    note.textContent = error instanceof TypeError
+    const message = error instanceof TypeError
       ? `서버에 연결하지 못했습니다. ${error.message}`
       : (error.message || '엑셀 파일을 만들지 못했습니다.');
+    note.textContent = `${message} 다시 받기를 누르면 같은 엑셀을 다시 만듭니다.`;
+    rememberExcelRetry({ query, images, picked });
   } finally {
     button.disabled = false;
+    $('retry-sheet').disabled = false;
     $('excel-with').disabled = false;
     $('excel-plain').disabled = false;
     $('excel-progress').hidden = true;
@@ -679,7 +694,8 @@ setupViewTabs($('view-tabs'), next => {
 });
 $('excel-with').addEventListener('click', () => setExcelImages(true));
 $('excel-plain').addEventListener('click', () => setExcelImages(false));
-$('download-sheet').addEventListener('click', downloadSheet);
+$('download-sheet').addEventListener('click', () => downloadSheet(false));
+$('retry-sheet').addEventListener('click', () => downloadSheet(true));
 $('save-folder').addEventListener('click', () => saveAll());
 function showPlace(next) {
   if (place === next) return;

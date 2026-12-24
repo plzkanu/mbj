@@ -27,7 +27,7 @@ async function showUser() {
     user.textContent = label;
     user.title = `${label} 로그인 중`;
     if (account.role === 'admin') {
-      for (const id of ['nav-works', 'nav-sites', 'nav-logs']) {
+      for (const id of ['nav-works', 'nav-sites', 'nav-logs', 'nav-alerts']) {
         const link = document.getElementById(id);
         if (link) link.hidden = false;
       }

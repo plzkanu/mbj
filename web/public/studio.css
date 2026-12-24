@@ -339,8 +339,10 @@ body.history-body main {
 .log-item { padding: 16px 0; border-bottom: 1px solid var(--line); }
 .log-item strong { display: block; margin-bottom: 6px; }
 .log-item.is-fail strong { color: var(--accent); }
+.log-item.is-done strong { color: var(--muted); }
 .log-meta { display: flex; flex-wrap: wrap; gap: 4px 14px; color: var(--muted); font-size: 13px; }
 .log-item p { margin: 8px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.log-actions { margin-top: 12px; }
 .page-bar { display: flex; align-items: center; gap: 12px; margin-top: 18px; }
 .page-bar[hidden] { display: none; }
 .page-bar span { min-width: 4em; font-size: 14px; color: var(--muted); text-align: center; }
@@ -576,6 +578,8 @@ body.history-body #view-tabs button.is-on {
 .edit-fields label { display: grid; gap: 4px; font-size: 13px; color: var(--muted); }
 .edit-fields textarea { min-height: 88px; }
 .edit-dialog .actions { display: flex; gap: 8px; }
+.ask-dialog p { margin: 0 0 18px; }
+.ask-dialog .actions { margin-top: 8px; }
 /* 표 보기에서는 열이 많아 화면을 넓게 쓰고, 넘치면 표 안에서 옆으로 넘깁니다. */
 body.history-body main.view-table { width: min(1680px, 100%); }
 .view-table .source-result { display: none; }
@@ -640,9 +644,12 @@ button.ghost.is-on { background: transparent; color: var(--ink); border-bottom: 
 .style-box { margin: 8px 0 18px; }
 .style-box summary { cursor: pointer; font-size: 15px; }
 .style-box .hint { margin: 8px 0; }
-.style-form { display: grid; gap: 10px; max-width: 640px; }
+.style-form { display: grid; gap: 10px; max-width: none; }
 .style-form label { display: grid; gap: 4px; font-size: 13px; color: var(--muted); }
-.style-form textarea { min-height: 88px; font-size: 14px; }
+.style-pick { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; }
+.style-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.style-form textarea { min-height: 160px; font-size: 14px; line-height: 1.6; overflow: auto; }
+.style-form #style-example { min-height: 240px; }
 .style-form .hint:empty { display: none; }
 .bulk { margin-top: 22px; padding: 8px 0 6px; background: transparent; border: 0; border-top: 1px solid var(--line); }
 .bulk h3 { margin: 0 0 6px; }
@@ -807,6 +814,7 @@ iframe[hidden], .preview-empty[hidden], .preview-text[hidden] { display: none; }
   .top-user { width: auto; max-width: 100%; flex: 1 1 8em; text-align: left; }
   .find-bar { flex-wrap: wrap; }
   .find-bar input { flex: 1 1 12em; width: auto; min-width: 0; }
+  .style-pick { grid-template-columns: 1fr; }
   .sheet-wrap { overflow-x: auto; }
   body.history-body main { padding: 24px 16px 64px; }
 }

@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#F7F3EC">
+  <title>관리자 알림 | 문보장 상품상세 작업실</title>
+  <link href="https://fonts.googleapis.com/css2?family=Nanum+Myeongjo:wght@400;700;800&family=Noto+Sans+KR:wght@300;400;500;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/studio.css">
+</head>
+<body class="history-body">
+  <header class="top">
+    <div class="top-brand">
+      <b>文寶藏</b>
+      <span>문보장</span>
+    </div>
+    <div class="top-title">
+      <strong>관리자 알림</strong>
+      <small>학습 뒤에도 가져오지 못한 상품을 봅니다</small>
+    </div>
+    <nav class="top-nav" aria-label="작업실 메뉴">
+      <a class="nav-link" href="/">작업실</a>
+      <a class="nav-link" href="/history">내 작업 찾기</a>
+      <a class="nav-link" href="/works" id="nav-works" hidden>상품 작성 보기</a>
+      <a class="nav-link" href="/sites" id="nav-sites" hidden>사이트 학습</a>
+      <a class="nav-link" href="/logs" id="nav-logs" hidden>엑셀 기록</a>
+      <a class="nav-link" href="/alerts" id="nav-alerts" aria-current="page">관리자 알림</a>
+      <a class="nav-link" href="/account">계정</a>
+      <span class="top-user" id="top-user">계정 확인 중</span>
+      <button type="button" class="ghost" id="logout">로그아웃</button>
+    </nav>
+  </header>
+  <main>
+    <p class="kicker">ALERT</p>
+    <h2>관리자 알림</h2>
+    <p class="hint">상품 정보를 제대로 가져오지 못해 학습한 뒤 다시 가져왔는데도 실패한 기록이 여기에 쌓입니다. 상품 주소, 가져온 정보, 실패한 내용을 함께 보고, 조치를 마친 알림은 조치완료로 표시합니다.</p>
+    <div class="find-bar">
+      <button type="button" class="primary" id="reload-alerts">다시 보기</button>
+    </div>
+    <p class="hint" id="alert-note" role="status">알림을 확인하고 있습니다.</p>
+    <ul class="log-list" id="alert-list"></ul>
+  </main>
+  <script type="module" src="/topbar.js"></script>
+  <script type="module" src="/alerts.js"></script>
+</body>
+</html>

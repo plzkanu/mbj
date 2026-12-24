@@ -130,7 +130,7 @@ function searchTerm(value) {
 const ACCOUNT_ID = /^[a-z][a-z0-9_-]{2,19}$/;
 
 const SHARE_KIND = 'account-share';
-const HIDDEN_KINDS = new Set(['account-share', 'site-profile', 'house-style', 'excel-log']);
+const HIDDEN_KINDS = new Set(['account-share', 'site-profile', 'house-style', 'excel-log', 'fetch-alert']);
 
 function viewerIds(input) {
   const raw = Array.isArray(input?.viewers) ? input.viewers : [];

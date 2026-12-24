@@ -10,8 +10,9 @@ import { launchBrowser } from '../lib/browser.mjs';
 import { fetchProductPage, fetchRemoteImage, learnFromSite } from '../lib/fetch-product.mjs';
 import { hostOf, siteProfile } from '../lib/site-profiles.mjs';
 import { applyHouseStyle, isStyleConfigured } from '../lib/house-style.mjs';
-import { readHouseStyle, restyleCopy, saveHouseStyle } from './style-store.mjs';
+import { createHouseStylePreset, deleteHouseStylePreset, readHouseStyle, restyleCopy, saveHouseStyle, selectHouseStylePreset } from './style-store.mjs';
 import { describeExcelFailure, listExcelLogs, writeExcelLog } from './excel-log.mjs';
+import { describeFetchFailure, listFetchAlerts, markFetchAlertDone, writeFetchAlert } from './fetch-alert.mjs';
 import { fieldsToKorean } from '../lib/translate.mjs';
 import { BULK_MAX_BYTES, BULK_MAX_ROWS, bulkTemplate, readBulkFile, readBulkText } from './bulk.mjs';
 import { loadEnv } from './env.mjs';
@@ -157,6 +158,12 @@ async function closeBrowser() {
   } catch { /* 이미 닫힌 경우 */ }
 }
 
+async function studioBrowser(opts) {
+  if (!(await pngAvailable())) return null;
+  if (opts?.fresh) await closeBrowser();
+  return getBrowser();
+}
+
 async function renderPng(html, scale, split) {
   const browser = await getBrowser();
   const page = await browser.newPage();
@@ -243,6 +250,88 @@ async function requireAdmin(req) {
 }
 
 const excelJobs = new Map();
+const heldSources = new Map();
+const HOLD_MS = 30 * 60 * 1000;
+
+function collectionIncomplete(product) {
+  const name = String(product?.name || '').trim();
+  if (!name) return true;
+  if (/\s[|｜]\s/.test(name)) return true;
+  const intro = String(product?.intro || '').trim();
+  const size = String(product?.size || '').trim();
+  const material = String(product?.material || '').trim();
+  return !intro && !size && !material;
+}
+
+function holdKey(userId, code, url) {
+  return `${userId}\n${code}\n${url}`;
+}
+
+function rememberHeldSource(userId, code, url, payload) {
+  const now = Date.now();
+  for (const [key, held] of heldSources) {
+    if (now - held.at > HOLD_MS) heldSources.delete(key);
+  }
+  heldSources.set(holdKey(userId, code, url), { ...payload, at: now });
+}
+
+function takeHeldSource(userId, code, url) {
+  const key = holdKey(userId, code, url);
+  const held = heldSources.get(key);
+  heldSources.delete(key);
+  if (!held || Date.now() - held.at > HOLD_MS) return null;
+  return held;
+}
+
+function peekHeldSource(userId, code, url) {
+  const held = heldSources.get(holdKey(userId, code, url));
+  if (!held || Date.now() - held.at > HOLD_MS) return null;
+  return held;
+}
+
+function leanImages(product, saved) {
+  const version = saved ? Date.parse(saved.updated_at) || Date.now() : 0;
+  product.images = (product.images || []).map((image, index) => ({
+    name: image.name,
+    src: saved ? `/api/history/${saved.id}/images/${index}?v=${version}` : '',
+    remote: image.remote || ''
+  }));
+}
+
+async function saveFetchedProduct(userId, product, { typedCode, pageUrl, draftId }) {
+  if (!product.name && !product.code) {
+    return { saved: null, saveError: '제품명과 상품 코드가 모두 없어 저장하지 않았습니다.' };
+  }
+  const draft = {
+    input: {
+      code: product.code,
+      brand: product.brand,
+      name: product.name,
+      size: product.size,
+      material: product.material,
+      origin: product.origin,
+      intro: product.intro,
+      features: product.features,
+      usage: product.usage,
+      sources: [{ code: typedCode, url: pageUrl }],
+      imageNames: product.images.map(image => image.name),
+      imageSources: product.images.map(image => image.remote || '')
+    },
+    copy: {},
+    images: product.images
+  };
+  try {
+    try {
+      return { saved: await saveDraft(userId, { ...draft, id: draftId || undefined }), saveError: '' };
+    } catch (error) {
+      // 이 줄로 저장했던 작업이 그사이 지워졌으면 새 작업으로 저장합니다.
+      if (!draftId || error?.status !== 404) throw error;
+      return { saved: await saveDraft(userId, draft), saveError: '' };
+    }
+  } catch (error) {
+    return { saved: null, saveError: error?.message || '내 작업에 저장하지 못했습니다.' };
+  }
+}
 
 function rememberExcel(entry) {
   writeExcelLog(entry).catch(error => console.error('[excel-log]', error));
@@ -426,6 +515,19 @@ const server = http.createServer(async (req, res) => {
       serveFile(res, path.join(PUBLIC_DIR, 'logs.js'));
       return;
     }
+    if (req.method === 'GET' && url === '/alerts') {
+      if (!(await isAdmin(currentUser(req).id))) {
+        res.writeHead(302, { Location: '/', 'Cache-Control': 'no-store' });
+        res.end();
+        return;
+      }
+      serveFile(res, path.join(PUBLIC_DIR, 'alerts.html'));
+      return;
+    }
+    if (req.method === 'GET' && url === '/alerts.js') {
+      serveFile(res, path.join(PUBLIC_DIR, 'alerts.js'));
+      return;
+    }
     if (req.method === 'GET' && url === '/report-excel.js') {
       serveFile(res, path.join(PUBLIC_DIR, 'report-excel.js'));
       return;
@@ -564,9 +666,59 @@ const server = http.createServer(async (req, res) => {
       sendJson(res, 200, await restyleCopy(user.id, await jsonBody(req)));
       return;
     }
+    if (req.method === 'POST' && url === '/api/style/preset') {
+      const user = currentUser(req);
+      sendJson(res, 200, await createHouseStylePreset(user.id, await jsonBody(req)));
+      return;
+    }
+    if (req.method === 'POST' && url === '/api/style/select') {
+      const user = currentUser(req);
+      const body = await jsonBody(req);
+      sendJson(res, 200, await selectHouseStylePreset(user.id, body.id));
+      return;
+    }
+    if (req.method === 'DELETE' && url === '/api/style/preset') {
+      const user = currentUser(req);
+      sendJson(res, 200, await deleteHouseStylePreset(user.id, new URL(req.url, 'http://local').searchParams.get('id') || ''));
+      return;
+    }
     if (req.method === 'GET' && url === '/api/sites') {
       await requireAdmin(req);
       sendJson(res, 200, { sites: await refreshSiteProfiles() });
+      return;
+    }
+    if (req.method === 'POST' && url === '/api/sites/learn') {
+      const user = currentUser(req);
+      const body = await jsonBody(req);
+      const pageUrl = String(body.url || '').trim();
+      if (!pageUrl || pageUrl.length > 2000) {
+        sendJson(res, 400, { error: '상품 페이지 주소를 입력해 주세요.' });
+        return;
+      }
+      await refreshSiteProfiles();
+      const inspected = await learnFromSite({
+        url: pageUrl,
+        openBrowser: studioBrowser
+      });
+      const host = hostOf(inspected.pageUrl);
+      if (!host) {
+        sendJson(res, 400, { error: '상품 페이지 주소에서 사이트 이름을 읽지 못했습니다.' });
+        return;
+      }
+      const fields = inspected.fields && typeof inspected.fields === 'object' ? inspected.fields : {};
+      const brand = siteProfile(inspected.pageUrl)?.brand || host;
+      const saved = await saveSiteProfile(user.id, {
+        sampleUrl: inspected.pageUrl,
+        fields,
+        brand,
+        note: '상품 가져오기에서 학습'
+      });
+      sendJson(res, 200, {
+        host,
+        followed: Boolean(inspected.followed),
+        fields: Object.keys(fields),
+        profile: saved.profile
+      });
       return;
     }
     if (req.method === 'POST' && url === '/api/sites/preview') {
@@ -579,10 +731,7 @@ const server = http.createServer(async (req, res) => {
       }
       const inspected = await learnFromSite({
         url: pageUrl,
-        openBrowser: async () => {
-          if (!(await pngAvailable())) return null;
-          return getBrowser();
-        }
+        openBrowser: studioBrowser
       });
       await refreshSiteProfiles();
       sendJson(res, 200, {
@@ -612,6 +761,42 @@ const server = http.createServer(async (req, res) => {
     if (req.method === 'GET' && url === '/api/excel-logs') {
       await requireAdmin(req);
       sendJson(res, 200, { items: await listExcelLogs() });
+      return;
+    }
+    if (req.method === 'GET' && url === '/api/fetch-alerts') {
+      await requireAdmin(req);
+      sendJson(res, 200, { items: await listFetchAlerts() });
+      return;
+    }
+    if (req.method === 'POST' && url === '/api/fetch-alerts/done') {
+      const admin = await requireAdmin(req);
+      const body = await jsonBody(req);
+      sendJson(res, 200, await markFetchAlertDone(body.id, admin.id));
+      return;
+    }
+    if (req.method === 'POST' && url === '/api/fetch-alerts') {
+      const user = currentUser(req);
+      const body = await jsonBody(req);
+      const pageUrl = String(body.url || '').trim();
+      const typedCode = String(body.code || '').trim().slice(0, 40);
+      if (!pageUrl || pageUrl.length > 2000) {
+        sendJson(res, 400, { error: '상품 페이지 주소를 입력해 주세요.' });
+        return;
+      }
+      const held = peekHeldSource(user.id, typedCode, pageUrl);
+      const product = held?.product || (body.product && typeof body.product === 'object' ? body.product : {});
+      const learnedFields = Array.isArray(body.learnedFields) ? body.learnedFields : [];
+      const learnError = String(body.learnError || '').trim();
+      await writeFetchAlert({
+        userId: user.id,
+        url: pageUrl,
+        code: typedCode,
+        product,
+        learnedFields,
+        learnError,
+        failure: describeFetchFailure(product, { learnedFields, learnError })
+      });
+      sendJson(res, 200, { ok: true });
       return;
     }
     if (req.method === 'POST' && url === '/api/excel-logs') {
@@ -859,10 +1044,7 @@ const server = http.createServer(async (req, res) => {
       const product = await fetchProductPage({
         url: pageUrl,
         typedCode,
-        openBrowser: async () => {
-          if (!(await pngAvailable())) return null;
-          return getBrowser();
-        }
+        openBrowser: studioBrowser
       });
       // 제품명은 페이지에 적힌 그대로 둡니다. 글은 저장한 말투로 다듬고, 다듬지 않은 영어·일본어 항목은 한글로 옮긴 뒤에만 저장합니다.
       const styled = await applyHouseStyle(product, await readHouseStyle());
@@ -872,52 +1054,48 @@ const server = http.createServer(async (req, res) => {
       product.translated = !styled.applied && translated.length > 0;
       product.brand = siteProfile(pageUrl)?.brand || '';
 
-      let saved = null;
-      let saveError = '';
-      if (!product.name && !product.code) {
-        saveError = '제품명과 상품 코드가 모두 없어 저장하지 않았습니다.';
-      } else {
-        const user = currentUser(req);
-        const draft = {
-          input: {
-            code: product.code,
-            brand: product.brand,
-            name: product.name,
-            size: product.size,
-            material: product.material,
-            origin: product.origin,
-            intro: product.intro,
-            features: product.features,
-            usage: product.usage,
-            sources: [{ code: typedCode, url: pageUrl }],
-            imageNames: product.images.map(image => image.name),
-            imageSources: product.images.map(image => image.remote || '')
-          },
-          copy: {},
-          images: product.images
-        };
-        try {
-          try {
-            saved = await saveDraft(user.id, { ...draft, id: draftId || undefined });
-          } catch (error) {
-            // 이 줄로 저장했던 작업이 그사이 지워졌으면 새 작업으로 저장합니다.
-            if (!draftId || error?.status !== 404) throw error;
-            saved = await saveDraft(user.id, draft);
-          }
-        } catch (error) {
-          saveError = error?.message || '내 작업에 저장하지 못했습니다.';
-        }
+      const user = currentUser(req);
+      const incomplete = collectionIncomplete(product);
+      if (incomplete) {
+        rememberHeldSource(user.id, typedCode, pageUrl, { product, typedCode, pageUrl, draftId });
+        sendJson(res, 200, { product, saved: null, saveError: '', incomplete: true, held: true });
+        return;
       }
+
+      const { saved, saveError } = await saveFetchedProduct(user.id, product, { typedCode, pageUrl, draftId });
       // 일괄 업로드는 한 화면에 상품이 많이 쌓이므로 사진을 통째로 내려보내지 않고, 저장된 사진의 주소만 돌려줍니다.
-      if (body.lean === true) {
-        const version = saved ? Date.parse(saved.updated_at) || Date.now() : 0;
-        product.images = product.images.map((image, index) => ({
-          name: image.name,
-          src: saved ? `/api/history/${saved.id}/images/${index}?v=${version}` : '',
-          remote: image.remote || ''
-        }));
+      if (body.lean === true) leanImages(product, saved);
+      sendJson(res, 200, { product, saved, saveError, incomplete: false });
+      return;
+    }
+    if (req.method === 'POST' && url === '/api/source/commit') {
+      const user = currentUser(req);
+      const body = await jsonBody(req);
+      const pageUrl = String(body.url || '').trim();
+      const typedCode = String(body.code || '').trim().slice(0, 40);
+      const draftId = typeof body.draftId === 'string' && /^[0-9a-f-]{36}$/i.test(body.draftId) ? body.draftId : '';
+      const held = takeHeldSource(user.id, typedCode, pageUrl);
+      if (!held) {
+        sendJson(res, 400, { error: '저장할 수집 결과가 없습니다. 다시 가져와 주세요.' });
+        return;
       }
-      sendJson(res, 200, { product, saved, saveError });
+      const product = held.product;
+      const { saved, saveError } = await saveFetchedProduct(user.id, product, {
+        typedCode: held.typedCode,
+        pageUrl: held.pageUrl,
+        draftId: draftId || held.draftId
+      });
+      if (body.lean === true) leanImages(product, saved);
+      sendJson(res, 200, { product, saved, saveError, incomplete: false });
+      return;
+    }
+    if (req.method === 'POST' && url === '/api/source/discard') {
+      const user = currentUser(req);
+      const body = await jsonBody(req);
+      const pageUrl = String(body.url || '').trim();
+      const typedCode = String(body.code || '').trim().slice(0, 40);
+      takeHeldSource(user.id, typedCode, pageUrl);
+      sendJson(res, 200, { ok: true });
       return;
     }
     if (req.method === 'POST' && url === '/api/png') {

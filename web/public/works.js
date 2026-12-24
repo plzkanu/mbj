@@ -11,6 +11,10 @@ let page = 1;
 let pages = 1;
 let pageSize = 20;
 let total = 0;
+let loadToken = 0;
+let loading = false;
+let lookupUntil = 0;
+const LOOKUP_MS = 1000;
 
 function personLabel(id, name) {
   const person = users.find(row => row.id === id);
@@ -73,10 +77,38 @@ function paintUsers() {
 }
 
 function chooseUser(id) {
-  if (owner === id) return;
+  if (owner === id || loading) return;
   owner = id;
   page = 1;
-  load();
+  paintUsers();
+  load('이동중입니다.');
+}
+
+function setBusy(busy) {
+  loading = busy;
+  $('find-query').disabled = busy;
+  $('scope-all').disabled = busy;
+  $('scope-done').disabled = busy;
+  $('find').querySelector('button[type="submit"]').disabled = busy;
+  for (const button of $('user-picks').querySelectorAll('button')) button.disabled = busy;
+  if (busy) {
+    $('page-prev').disabled = true;
+    $('page-next').disabled = true;
+  }
+}
+
+function openLookup(message) {
+  lookupUntil = Date.now() + LOOKUP_MS;
+  $('lookup-card').textContent = message;
+  $('lookup-pop').hidden = false;
+}
+
+async function closeLookup(token) {
+  if (token !== loadToken) return;
+  const wait = lookupUntil - Date.now();
+  if (wait > 0) await new Promise(resolve => setTimeout(resolve, wait));
+  if (token !== loadToken) return;
+  $('lookup-pop').hidden = true;
 }
 
 function paintPager() {
@@ -165,32 +197,48 @@ function paint(items) {
   }
 }
 
-async function load() {
+async function load(message = '조회중입니다.') {
+  const token = ++loadToken;
   const note = $('works-note');
-  note.textContent = '상품 작업을 불러오고 있습니다.';
+  note.textContent = message;
+  $('retry-sheet').hidden = true;
+  openLookup(message);
+  setBusy(true);
   const query = $('find-query').value.trim();
   const done = doneOnly ? '&done=1' : '';
-  const response = await fetch(`/api/works?q=${encodeURIComponent(query)}&user=${encodeURIComponent(owner)}&page=${page}${done}`);
-  const data = await response.json().catch(() => ({}));
-  if (response.status === 401) {
-    location.href = '/login';
-    return;
+  try {
+    const response = await fetch(`/api/works?q=${encodeURIComponent(query)}&user=${encodeURIComponent(owner)}&page=${page}${done}`);
+    const data = await response.json().catch(() => ({}));
+    if (token !== loadToken) return;
+    if (response.status === 401) {
+      location.href = '/login';
+      return;
+    }
+    if (response.status === 403) {
+      location.href = window.matchMedia('(max-width: 760px)').matches ? '/account' : '/';
+      return;
+    }
+    if (!response.ok) {
+      note.textContent = data.error || '상품 작업을 불러오지 못했습니다.';
+      return;
+    }
+    users = data.users || [];
+    total = Number(data.total) || 0;
+    pages = Number(data.pages) || 1;
+    page = Number(data.page) || 1;
+    pageSize = Number(data.pageSize) || 20;
+    paintUsers();
+    paint(data.items || []);
+  } catch {
+    if (token !== loadToken) return;
+    note.textContent = '서버에 연결하지 못했습니다.';
+  } finally {
+    if (token === loadToken) {
+      setBusy(false);
+      paintPager();
+      await closeLookup(token);
+    }
   }
-  if (response.status === 403) {
-    location.href = window.matchMedia('(max-width: 760px)').matches ? '/account' : '/';
-    return;
-  }
-  if (!response.ok) {
-    note.textContent = data.error || '상품 작업을 불러오지 못했습니다.';
-    return;
-  }
-  users = data.users || [];
-  total = Number(data.total) || 0;
-  pages = Number(data.pages) || 1;
-  page = Number(data.page) || 1;
-  pageSize = Number(data.pageSize) || 20;
-  paintUsers();
-  paint(data.items || []);
 }
 
 let excelImages = true;
@@ -208,13 +256,25 @@ function showExcelProgress(percent, images) {
   $('excel-percent').textContent = `${percent}%`;
 }
 
-async function downloadSheet(all) {
+let excelRetry = null;
+
+async function downloadSheet(all, retry = false) {
   const note = $('works-note');
-  const query = $('find-query').value.trim();
-  const images = excelImages;
-  const where = all ? '전체' : '이 페이지';
+  const request = retry && excelRetry ? excelRetry : {
+    all,
+    query: $('find-query').value.trim(),
+    images: excelImages,
+    owner,
+    done: doneOnly,
+    page
+  };
+  const query = request.query;
+  const images = request.images;
+  const where = request.all ? '전체' : '이 페이지';
+  $('retry-sheet').hidden = true;
   $('download-sheet').disabled = true;
   $('download-all').disabled = true;
+  $('retry-sheet').disabled = true;
   $('excel-with').disabled = true;
   $('excel-plain').disabled = true;
   showExcelProgress(0, images);
@@ -223,7 +283,7 @@ async function downloadSheet(all) {
     const started = await fetch('/api/works.xlsx', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ q: query, user: owner, images, done: doneOnly, page, all })
+      body: JSON.stringify({ q: query, user: request.owner, images, done: request.done, page: request.page, all: request.all })
     });
     const startData = await started.json().catch(() => ({}));
     if (started.status === 401) {
@@ -267,9 +327,9 @@ async function downloadSheet(all) {
         scope: where,
         images,
         query,
-        owner,
-        done: doneOnly,
-        page,
+        owner: request.owner,
+        done: request.done,
+        page: request.page,
         stage: '내려받기',
         error: message
       });
@@ -289,6 +349,7 @@ async function downloadSheet(all) {
       : `${where} ${count}건을 사진 없이 ${name}로 받았습니다.`];
     if (images && missed) parts.push(`사진 ${missed}장은 형식이나 용량 때문에 넣지 못했습니다. 찾을 내용을 좁혀 다시 받아 보세요.`);
     note.textContent = parts.join(' ');
+    excelRetry = null;
   } catch (error) {
     if (error instanceof TypeError) {
       reportExcelFailure({
@@ -296,19 +357,23 @@ async function downloadSheet(all) {
         scope: where,
         images,
         query,
-        owner,
-        done: doneOnly,
-        page,
+        owner: request.owner,
+        done: request.done,
+        page: request.page,
         stage: '연결',
         error: `화면에서 서버에 연결하지 못했습니다. ${error.name}: ${error.message}`
       });
     }
-    note.textContent = error instanceof TypeError
+    const message = error instanceof TypeError
       ? `서버에 연결하지 못했습니다. ${error.message}`
       : (error.message || '엑셀 파일을 만들지 못했습니다.');
+    note.textContent = `${message} 다시 받기를 누르면 같은 엑셀을 다시 만듭니다.`;
+    excelRetry = request;
+    $('retry-sheet').hidden = false;
   } finally {
     $('download-sheet').disabled = false;
     $('download-all').disabled = false;
+    $('retry-sheet').disabled = false;
     $('excel-with').disabled = false;
     $('excel-plain').disabled = false;
     $('excel-progress').hidden = true;
@@ -320,12 +385,12 @@ setupViewTabs($('view-tabs'), next => {
   paintSheet();
 });
 function setDoneOnly(done) {
-  if (doneOnly === done) return;
+  if (doneOnly === done || loading) return;
   doneOnly = done;
   page = 1;
   $('scope-all').setAttribute('aria-pressed', String(!done));
   $('scope-done').setAttribute('aria-pressed', String(done));
-  load();
+  load('조회중입니다.');
 }
 
 $('scope-all').addEventListener('click', () => setDoneOnly(false));
@@ -334,27 +399,32 @@ $('excel-with').addEventListener('click', () => setExcelImages(true));
 $('excel-plain').addEventListener('click', () => setExcelImages(false));
 $('download-sheet').addEventListener('click', () => downloadSheet(false));
 $('download-all').addEventListener('click', () => downloadSheet(true));
+$('retry-sheet').addEventListener('click', () => downloadSheet(false, true));
 $('find').addEventListener('submit', event => {
   event.preventDefault();
+  if (loading) return;
   page = 1;
-  load();
+  load('조회중입니다.');
 });
 $('page-prev').addEventListener('click', () => {
-  if (page <= 1) return;
+  if (loading || page <= 1) return;
   page -= 1;
-  load();
+  load('이동중입니다.');
 });
 $('page-next').addEventListener('click', () => {
-  if (page >= pages) return;
+  if (loading || page >= pages) return;
   page += 1;
-  load();
+  load('이동중입니다.');
 });
 
+$('works-note').textContent = '조회중입니다.';
+openLookup('조회중입니다.');
 fetch('/api/me').then(response => response.json()).then(data => {
   if (data.account?.role !== 'admin') {
     location.href = window.matchMedia('(max-width: 760px)').matches ? '/account' : '/';
   }
-  else load();
+  else load('조회중입니다.');
 }).catch(() => {
+  $('lookup-pop').hidden = true;
   $('works-note').textContent = '계정을 확인하지 못했습니다.';
 });

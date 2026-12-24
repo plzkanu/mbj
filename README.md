@@ -26,7 +26,7 @@ Node.js 18 이상이 필요합니다. `npm install`이 Puppeteer(크롬)를 받�
 1. Cursor에서 `D:\dev\mbj`를 연 뒤 터미널에 아래를 실행합니다.
    ```
    git add .
-   git commit -m "10차 반영"
+   git commit -m "11차 반영"
    git push origin master
    ```
 2. GitHub 저장소에서 방금 커밋이 `master`에 보이는지 확인합니다.

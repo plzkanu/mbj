@@ -210,6 +210,103 @@ async function rewriteRow(row, button, note) {
   }
 }
 
+let askTail = Promise.resolve();
+
+function askChoice(message, yesLabel, noLabel) {
+  const run = askTail.then(() => new Promise(resolve => {
+    const dialog = $('ask-dialog');
+    const yes = $('ask-yes');
+    const no = $('ask-no');
+    $('ask-message').textContent = message;
+    yes.textContent = yesLabel;
+    no.textContent = noLabel;
+    const finish = value => {
+      yes.onclick = null;
+      no.onclick = null;
+      dialog.oncancel = null;
+      if (dialog.open) dialog.close();
+      resolve(value);
+    };
+    no.hidden = false;
+    yes.onclick = () => finish(true);
+    no.onclick = () => finish(false);
+    dialog.oncancel = event => {
+      event.preventDefault();
+      finish(false);
+    };
+    dialog.showModal();
+    yes.focus();
+  }));
+  askTail = run.then(() => {}, () => {});
+  return run;
+}
+
+function askNotice(message) {
+  const run = askTail.then(() => new Promise(resolve => {
+    const dialog = $('ask-dialog');
+    const yes = $('ask-yes');
+    const no = $('ask-no');
+    $('ask-message').textContent = message;
+    yes.textContent = '확인';
+    no.hidden = true;
+    const finish = () => {
+      yes.onclick = null;
+      no.onclick = null;
+      dialog.oncancel = null;
+      no.hidden = false;
+      if (dialog.open) dialog.close();
+      resolve();
+    };
+    yes.onclick = finish;
+    dialog.oncancel = event => {
+      event.preventDefault();
+      finish();
+    };
+    dialog.showModal();
+    yes.focus();
+  }));
+  askTail = run.then(() => {}, () => {});
+  return run;
+}
+
+async function postJson(url, body) {
+  const response = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body)
+  });
+  const data = await response.json().catch(() => ({}));
+  if (response.status === 401) {
+    location.href = '/login';
+    const error = new Error('login');
+    error.login = true;
+    throw error;
+  }
+  if (!response.ok) throw new Error(data.error || '요청을 처리하지 못했습니다.');
+  return data;
+}
+
+function clearResult(row) {
+  const box = row.querySelector('.source-result');
+  box.replaceChildren();
+  box.hidden = true;
+  delete row.product;
+  paintSheet();
+}
+
+function resultNotes(product, data, extra = []) {
+  const parts = [...extra];
+  if (product.found?.length) parts.push(`가져온 항목: ${product.found.join(', ')}.`);
+  if (product.skipped?.length) parts.push(`참고로만 적혀 비운 항목: ${product.skipped.join(', ')}.`);
+  if (product.missing?.length) parts.push(`페이지에 없는 항목: ${product.missing.join(', ')}.`);
+  if (product.translated) parts.push('제품명을 뺀 외국어 내용은 한글로 옮겼습니다.');
+  if (product.styleNotes?.length) parts.push(...product.styleNotes);
+  if (product.warning) parts.push(product.warning);
+  if (data.saved) parts.push(`내 작업에 「${data.saved.title}」을 저장했습니다.`);
+  else parts.push(`내 작업에 저장하지 못했습니다. ${data.saveError || ''}`.trim());
+  return parts;
+}
+
 // 한 줄을 가져옵니다. 저장까지 됐으면 'saved', 가져왔지만 저장하지 못했으면 'unsaved', 가져오지 못했으면 'failed',
 // 로그인이 풀렸으면 'login'을 돌려줍니다. lean이면 사진을 통째로 받지 않고 저장된 사진의 주소만 받습니다.
 async function fetchSource(row, { lean = false, pickFolder = true } = {}) {
@@ -241,37 +338,68 @@ async function fetchSource(row, { lean = false, pickFolder = true } = {}) {
     else folderProblem = '폴더 선택을 취소해서 사진은 폴더에 넣지 않습니다.';
   }
   note.textContent = '페이지에 적힌 정보를 찾고 있습니다. 표가 늦게 뜨는 사이트는 조금 더 걸립니다.';
+  clearResult(row);
   try {
     // 같은 줄에서 같은 코드와 주소를 다시 가져오면 앞서 저장한 작업을 고칩니다.
     const sameAsSaved = row.dataset.savedKey === `${code}\n${url}`;
-    const response = await fetch('/api/source', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ code, url, draftId: sameAsSaved ? row.dataset.draftId : '', lean })
-    });
-    const data = await response.json().catch(() => ({}));
-    if (response.status === 401) {
-      location.href = '/login';
-      return 'login';
+    const draftId = sameAsSaved ? row.dataset.draftId : '';
+    let data = await postJson('/api/source', { code, url, draftId, lean });
+    const extra = [];
+    if (data.incomplete) {
+      note.textContent = '상품 정보를 제대로 가져오지 못했습니다.';
+      const learn = await askChoice('상품 정보를 제대로 가져오지 못했습니다. 이 주소의 정보 수집을 위해 학습을 진행할까요?', '예', '아니오');
+      if (learn) {
+        note.textContent = '이 주소로 정보 수집을 학습하고 있습니다.';
+        let learnedFields = [];
+        let learnError = '';
+        try {
+          const learned = await postJson('/api/sites/learn', { url });
+          learnedFields = Array.isArray(learned.fields) ? learned.fields : [];
+          extra.push(learnedFields.length
+            ? `학습한 항목: ${learnedFields.join(', ')}.`
+            : '학습했지만 기억할 정보 위치를 정하지 못했습니다.');
+          note.textContent = '학습한 내용으로 다시 가져오고 있습니다.';
+          data = await postJson('/api/source', { code, url, draftId, lean });
+          extra.push('학습한 뒤 다시 가져왔습니다.');
+        } catch (error) {
+          if (error.login) return 'login';
+          learnError = error.message || '학습하지 못했습니다.';
+          extra.push(learnError);
+        }
+        if (learnError || data.incomplete) {
+          try {
+            await postJson('/api/fetch-alerts', { url, code, learnedFields, learnError });
+          } catch (error) {
+            if (error.login) return 'login';
+          }
+          const failed = '학습 및 상품수집에 실패했습니다. 관리자에게 알리도록 하겠습니다.';
+          extra.push(failed);
+          note.textContent = failed;
+          await askNotice(failed);
+        }
+      }
+      if (data.incomplete) {
+        const product = data.product || {};
+        paintResult(row, product);
+        note.textContent = [...extra, '잘못 수집된 내용입니다. 저장할지 골라 주세요.'].join(' ');
+        const keep = await askChoice('잘못 수집된 내용입니다. 저장할까요?', '저장', '삭제');
+        if (!keep) {
+          await postJson('/api/source/discard', { code, url }).catch(() => {});
+          clearResult(row);
+          note.textContent = '잘못 수집된 내용을 저장하지 않았습니다.';
+          return 'unsaved';
+        }
+        data = await postJson('/api/source/commit', { code, url, draftId, lean });
+      }
     }
-    if (!response.ok) throw new Error(data.error || '페이지에서 정보를 찾지 못했습니다.');
     const product = data.product || {};
     paintResult(row, product);
-    const parts = [];
-    if (product.found?.length) parts.push(`가져온 항목: ${product.found.join(', ')}.`);
-    if (product.skipped?.length) parts.push(`참고로만 적혀 비운 항목: ${product.skipped.join(', ')}.`);
-    if (product.missing?.length) parts.push(`페이지에 없는 항목: ${product.missing.join(', ')}.`);
-    if (product.translated) parts.push('제품명을 뺀 외국어 내용은 한글로 옮겼습니다.');
-    if (product.styleNotes?.length) parts.push(...product.styleNotes);
-    if (product.warning) parts.push(product.warning);
+    const parts = resultNotes(product, data, extra);
     if (data.saved) {
       row.dataset.draftId = data.saved.id;
       row.dataset.savedKey = `${code}\n${url}`;
-      parts.push(`내 작업에 「${data.saved.title}」을 저장했습니다.`);
-    } else {
-      parts.push(`내 작업에 저장하지 못했습니다. ${data.saveError || ''}`.trim());
     }
-    if (folderReady && (product.images || []).length) {
+    if (data.saved && folderReady && (product.images || []).length) {
       try {
         const stored = await storeImages(product, code);
         if (stored) parts.push(stored);
@@ -284,6 +412,7 @@ async function fetchSource(row, { lean = false, pickFolder = true } = {}) {
     note.textContent = parts.join(' ');
     return data.saved ? 'saved' : 'unsaved';
   } catch (error) {
+    if (error.login) return 'login';
     note.textContent = error instanceof TypeError ? '서버에 연결하지 못했습니다. 잠시 뒤 이 줄의 가져오기를 다시 눌러 주세요.' : error.message;
     return 'failed';
   } finally {

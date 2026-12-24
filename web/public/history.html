@@ -24,6 +24,7 @@
       <a class="nav-link" href="/works" id="nav-works" hidden>상품 작성 보기</a>
       <a class="nav-link" href="/sites" id="nav-sites" hidden>사이트 학습</a>
       <a class="nav-link" href="/logs" id="nav-logs" hidden>엑셀 기록</a>
+      <a class="nav-link" href="/alerts" id="nav-alerts" hidden>관리자 알림</a>
       <a class="nav-link" href="/account">계정</a>
       <span class="top-user" id="top-user">계정 확인 중</span>
       <button type="button" class="ghost" id="logout">로그아웃</button>
@@ -40,13 +41,26 @@
     <p class="hint" id="find-note">상품코드, 브랜드, 제품명, 재질, 제조국, 특징, 사이트 주소 일부로 찾습니다. 직접 저장한 작업과, 계정에서 나에게 공유한 사람의 작업이 보입니다.</p>
     <details class="style-box">
       <summary>글 스타일</summary>
-      <p class="hint">가져온 상품소개, 주요특징, 사용방법을 이 말투로 다시 씁니다. 페이지에 없는 내용은 보태지 않습니다. 비우면 기본 문보장 말투를 씁니다. 모든 계정이 같은 스타일을 씁니다.</p>
+      <p class="hint">가져온 상품소개, 주요특징, 사용방법을 이 말투로 다시 씁니다. 페이지에 없는 내용은 보태지 않습니다. 비우면 기본 문보장 말투를 씁니다. 저장1, 저장2처럼 여러 스타일을 저장해 두고, 필요할 때 골라 쓸 수 있습니다. 모든 계정이 같은 스타일을 씁니다.</p>
       <form id="style-form" class="style-form">
+        <div class="style-pick">
+          <label>저장된 스타일
+            <select id="style-preset" aria-label="저장된 스타일"></select>
+          </label>
+          <label>스타일 이름
+            <input id="style-name" maxlength="40" placeholder="저장1">
+          </label>
+        </div>
+        <div class="style-actions">
+          <button type="button" class="ghost" id="style-load">불러오기</button>
+          <button type="button" class="ghost" id="style-new">새 스타일로 저장</button>
+          <button type="button" class="ghost" id="style-delete">이 스타일 지우기</button>
+        </div>
         <label>원하는 말투
-          <textarea id="style-voice" maxlength="1500" rows="4" placeholder="예: 제목 줄 없이 본문만 씁니다. 문장은 짧게 끊고, 소재와 쓰임을 먼저 말합니다."></textarea>
+          <textarea id="style-voice" maxlength="1500" rows="8" placeholder="예: 제목 줄 없이 본문만 씁니다. 문장은 짧게 끊고, 소재와 쓰임을 먼저 말합니다."></textarea>
         </label>
         <label>이렇게 쓴 글의 예
-          <textarea id="style-example" maxlength="3000" rows="5" placeholder="원하는 문장을 그대로 붙여 넣으면 그 문장 결만 따릅니다."></textarea>
+          <textarea id="style-example" maxlength="3000" rows="12" placeholder="원하는 문장을 그대로 붙여 넣으면 그 문장 결만 따릅니다."></textarea>
         </label>
         <p class="hint" id="style-note" role="status"></p>
         <button type="submit" class="primary">스타일 저장</button>
@@ -60,6 +74,7 @@
         <button type="button" id="excel-plain" aria-pressed="false">사진 없음</button>
       </div>
       <button type="button" class="ghost" id="download-sheet">엑셀 받기</button>
+      <button type="button" class="primary" id="retry-sheet" hidden>다시 받기</button>
       <button type="button" class="ghost" id="save-folder">사진을 다른 폴더에 저장</button>
       <button type="button" class="ghost" id="trash-selected" hidden>선택 항목을 휴지통으로</button>
       <button type="button" class="ghost" id="restore-selected" hidden>선택 복원</button>
